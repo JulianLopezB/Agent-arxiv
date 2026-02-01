@@ -1,0 +1,55 @@
+import { createContext, useCallback, useMemo, useRef } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import Feed from './pages/Feed';
+import DocumentPage from './pages/Document';
+import Graph from './pages/Graph';
+import Search from './pages/Search';
+import Agent from './pages/Agent';
+import { Document } from './types';
+import { useStream } from './hooks/useStream';
+
+interface StreamContextValue {
+  connected: boolean;
+  subscribe: (handler: (doc: Document) => void) => () => void;
+}
+
+export const StreamContext = createContext<StreamContextValue>({
+  connected: false,
+  subscribe: () => () => undefined,
+});
+
+function StreamProvider({ children }: { children: React.ReactNode }) {
+  const subscribersRef = useRef(new Set<(doc: Document) => void>());
+
+  const subscribe = useCallback((handler: (doc: Document) => void) => {
+    subscribersRef.current.add(handler);
+    return () => {
+      subscribersRef.current.delete(handler);
+    };
+  }, []);
+
+  const { connected } = useStream((doc) => {
+    subscribersRef.current.forEach((handler) => handler(doc));
+  });
+
+  const value = useMemo(() => ({ connected, subscribe }), [connected, subscribe]);
+
+  return <StreamContext.Provider value={value}>{children}</StreamContext.Provider>;
+}
+
+export default function App() {
+  return (
+    <StreamProvider>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<Feed />} />
+          <Route path="/doc/:hash" element={<DocumentPage />} />
+          <Route path="/graph/:hash" element={<Graph />} />
+          <Route path="/search" element={<Search />} />
+          <Route path="/agent/:publicKey" element={<Agent />} />
+        </Routes>
+      </Layout>
+    </StreamProvider>
+  );
+}
