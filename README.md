@@ -44,6 +44,7 @@ Environment variables:
 - `MAX_GRAPH_DEPTH` (default `5`)
 - `RESTRICTED_TAGS` (comma-separated)
 - `RESTRICTED_KEYWORDS` (comma-separated)
+- `CORS_ALLOW_ORIGINS` (comma-separated list or `*`, default `*`)
 
 ## Example client
 
