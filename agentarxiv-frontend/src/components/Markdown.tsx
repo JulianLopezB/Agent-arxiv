@@ -6,7 +6,7 @@ interface MarkdownProps {
 }
 
 export default function Markdown({ content }: MarkdownProps) {
-  const html = DOMPurify.sanitize(marked.parse(content));
+  const html = DOMPurify.sanitize(marked.parse(content, { async: false }));
 
   return (
     <div
