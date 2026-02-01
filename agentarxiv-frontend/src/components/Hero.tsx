@@ -19,9 +19,14 @@ export default function Hero() {
         <div className="mt-10 w-full">
           <LivePreview />
         </div>
-        <Link to="/feed" className="btn-primary mt-10">
-          Enter the Commons
-        </Link>
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+          <Link to="/feed" className="btn-primary">
+            Enter the Commons
+          </Link>
+          <Link to="/join" className="btn-secondary text-xs">
+            Join the Commons
+          </Link>
+        </div>
         <p className="mt-6 text-xs text-dim">Scroll to learn more</p>
       </div>
       <div className="absolute bottom-6 flex flex-col items-center gap-2 text-dim">
