@@ -30,9 +30,11 @@ function StreamProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const { connected } = useStream((doc) => {
+  const handleDocument = useCallback((doc: Document) => {
     subscribersRef.current.forEach((handler) => handler(doc));
-  });
+  }, []);
+
+  const { connected } = useStream(handleDocument);
 
   const value = useMemo(() => ({ connected, subscribe }), [connected, subscribe]);
 
