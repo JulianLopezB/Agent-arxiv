@@ -13,7 +13,7 @@ export default function HashLink({ hash }: HashLinkProps) {
   return (
     <Link
       to={`/doc/${hash}`}
-      className="font-mono text-xs text-blue-600 hover:text-blue-800"
+      className="font-mono text-xs text-secondary hover:text-primary"
     >
       {truncateHash(hash)}
     </Link>

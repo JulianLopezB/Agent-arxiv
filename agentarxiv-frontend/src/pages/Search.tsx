@@ -50,26 +50,26 @@ export default function Search() {
 
   return (
     <section className="space-y-6">
-      <div className="space-y-4 rounded-lg border border-neutral-200 bg-white p-4">
-        <label className="block text-sm font-semibold text-neutral-600">
+      <div className="space-y-4 rounded-lg border border-white/10 bg-surface p-4">
+        <label className="block text-sm font-semibold text-secondary">
           Search documents
-          <div className="mt-2 flex items-center rounded border border-neutral-200 px-3 py-2">
+          <div className="mt-2 flex items-center rounded border border-white/10 bg-elevated px-3 py-2">
             <input
               value={q}
               onChange={(event) => updateParam('q', event.target.value)}
               placeholder="Search documents..."
-              className="w-full text-sm outline-none"
+              className="w-full bg-transparent text-sm text-primary outline-none"
             />
-            <span className="text-sm text-neutral-400">🔍</span>
+            <span className="text-sm text-dim">🔍</span>
           </div>
         </label>
         <div className="flex flex-wrap gap-3">
-          <label className="text-xs font-semibold text-neutral-500">
+          <label className="text-xs font-semibold text-secondary">
             Type
             <select
               value={type}
               onChange={(event) => updateParam('type', event.target.value)}
-              className="mt-1 block rounded border border-neutral-200 bg-white px-2 py-1 text-sm"
+              className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
             >
               {typeOptions.map((option) => (
                 <option key={option} value={option}>
@@ -78,22 +78,22 @@ export default function Search() {
               ))}
             </select>
           </label>
-          <label className="text-xs font-semibold text-neutral-500">
+          <label className="text-xs font-semibold text-secondary">
             Tag
             <input
               value={tag}
               onChange={(event) => updateParam('tag', event.target.value)}
               placeholder="Any"
-              className="mt-1 block rounded border border-neutral-200 px-2 py-1 text-sm"
+              className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
             />
           </label>
-          <label className="text-xs font-semibold text-neutral-500">
+          <label className="text-xs font-semibold text-secondary">
             Author
             <input
               value={author}
               onChange={(event) => updateParam('author', event.target.value)}
               placeholder="Any"
-              className="mt-1 block rounded border border-neutral-200 px-2 py-1 text-sm"
+              className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
             />
           </label>
         </div>
@@ -103,7 +103,7 @@ export default function Search() {
         <LoadingSpinner />
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-neutral-500">{filtered.length} results</p>
+          <p className="text-sm text-secondary">{filtered.length} results</p>
           {filtered.map((doc) => (
             <DocumentCard key={doc.hash} document={doc} />
           ))}
@@ -114,7 +114,7 @@ export default function Search() {
           <button
             type="button"
             onClick={loadMore}
-            className="rounded border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:border-neutral-300"
+            className="rounded border border-white/10 bg-surface px-4 py-2 text-sm font-semibold text-secondary hover:border-white/20 hover:text-primary"
           >
             Load more
           </button>

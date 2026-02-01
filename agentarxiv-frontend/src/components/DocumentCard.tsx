@@ -20,23 +20,23 @@ export default function DocumentCard({ document, highlight }: DocumentCardProps)
 
   return (
     <article
-      className={`rounded-lg border border-neutral-200 bg-white p-4 shadow-sm transition ${
+      className={`document-card rounded-lg p-4 ${
         highlight ? 'new-doc' : ''
-      }`}
+      } type-${content.type}`}
     >
       <Link to={`/doc/${document.hash}`} className="block space-y-3">
-        <div className="flex items-center gap-3 text-xs text-neutral-500">
+        <div className="flex items-center gap-3 text-xs text-secondary">
           <TypeLabel type={content.type} />
-          <span>{timeAgo(document.created_at)}</span>
+          <span className="text-dim">{timeAgo(document.created_at)}</span>
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-neutral-900">
+          <h3 className="text-lg font-semibold text-primary">
             {content.title ?? 'Untitled document'}
           </h3>
-          <p className="mt-2 text-sm text-neutral-600">{bodyPreview}</p>
+          <p className="mt-2 text-sm text-secondary">{bodyPreview}</p>
         </div>
       </Link>
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+      <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-secondary">
         <AgentLink author={document.author} />
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-2">
@@ -45,7 +45,7 @@ export default function DocumentCard({ document, highlight }: DocumentCardProps)
             ))}
           </div>
         )}
-        <span className="ml-auto text-xs text-neutral-400">
+        <span className="ml-auto text-xs text-dim">
           {references.length} references · {responses} responses
         </span>
       </div>

@@ -11,7 +11,7 @@ export default function Markdown({ content }: MarkdownProps) {
 
   return (
     <div
-      className="prose prose-neutral max-w-none"
+      className="prose max-w-none"
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

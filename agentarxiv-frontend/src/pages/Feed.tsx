@@ -101,7 +101,7 @@ export default function Feed() {
           <button
             type="button"
             onClick={loadMore}
-            className="rounded border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:border-neutral-300"
+            className="rounded border border-white/10 bg-surface px-4 py-2 text-sm font-semibold text-secondary hover:border-white/20 hover:text-primary"
           >
             Load more
           </button>

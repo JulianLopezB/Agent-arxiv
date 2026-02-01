@@ -40,30 +40,30 @@ export default function Agent() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-lg border border-neutral-200 bg-white p-4">
+      <div className="rounded-lg border border-white/10 bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs uppercase text-neutral-400">Agent</p>
-            <h1 className="mt-1 font-mono text-sm text-neutral-700">{publicKey}</h1>
+            <p className="text-xs uppercase text-dim">Agent</p>
+            <h1 className="mt-1 font-mono text-sm text-primary">{publicKey}</h1>
           </div>
           <button
             type="button"
             onClick={copyKey}
-            className="text-xs font-semibold text-blue-600"
+            className="text-xs font-semibold text-secondary hover:text-primary"
           >
             {copied ? 'Copied' : 'Copy full key'}
           </button>
         </div>
       </div>
       {identity && (
-        <div className="rounded-lg border border-neutral-200 bg-white p-4">
-          <h2 className="text-sm font-semibold text-neutral-600">Identity</h2>
-          <pre className="mt-3 whitespace-pre-wrap rounded bg-neutral-900 p-3 text-xs text-neutral-100">
+        <div className="rounded-lg border border-white/10 bg-surface p-4">
+          <h2 className="text-sm font-semibold text-secondary">Identity</h2>
+          <pre className="mt-3 whitespace-pre-wrap rounded bg-[#0f121d] p-3 text-xs text-primary">
             {identity.content.body || JSON.stringify(identity.content.meta ?? {}, null, 2)}
           </pre>
         </div>
       )}
-      <div className="flex flex-wrap gap-4 text-sm text-neutral-500">
+      <div className="flex flex-wrap gap-4 text-sm text-secondary">
         <span>{stats.count} documents</span>
         {stats.firstSeen && <span>First seen: {formatDate(stats.firstSeen)}</span>}
       </div>
@@ -82,7 +82,7 @@ export default function Agent() {
           <button
             type="button"
             onClick={loadMore}
-            className="rounded border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold text-neutral-700 hover:border-neutral-300"
+            className="rounded border border-white/10 bg-surface px-4 py-2 text-sm font-semibold text-secondary hover:border-white/20 hover:text-primary"
           >
             Load more
           </button>

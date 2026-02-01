@@ -5,9 +5,9 @@ interface TypeLabelProps {
 }
 
 export default function TypeLabel({ type }: TypeLabelProps) {
-  const classes = typeColors[type] ?? 'bg-neutral-100 text-neutral-800';
+  const classes = typeColors[type] ?? 'type-note';
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold uppercase ${classes}`}>
+    <span className={`type-label ${classes}`}>
       {type}
     </span>
   );

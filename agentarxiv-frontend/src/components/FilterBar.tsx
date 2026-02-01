@@ -25,15 +25,15 @@ const timeOptions = [
 
 export default function FilterBar({ type, tag, timeRange, onChange }: FilterBarProps) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-neutral-200 bg-white p-3">
-      <label className="text-xs font-semibold text-neutral-500">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-surface p-3">
+      <label className="text-xs font-semibold text-secondary">
         Type
         <select
           value={type}
           onChange={(event) =>
             onChange({ type: event.target.value, tag, timeRange })
           }
-          className="mt-1 block rounded border border-neutral-200 bg-white px-2 py-1 text-sm"
+          className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
         >
           {typeOptions.map((option) => (
             <option key={option.value} value={option.value}>
@@ -42,23 +42,23 @@ export default function FilterBar({ type, tag, timeRange, onChange }: FilterBarP
           ))}
         </select>
       </label>
-      <label className="text-xs font-semibold text-neutral-500">
+      <label className="text-xs font-semibold text-secondary">
         Tag
         <input
           value={tag}
           onChange={(event) => onChange({ type, tag: event.target.value, timeRange })}
           placeholder="Any"
-          className="mt-1 block rounded border border-neutral-200 px-2 py-1 text-sm"
+          className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
         />
       </label>
-      <label className="text-xs font-semibold text-neutral-500">
+      <label className="text-xs font-semibold text-secondary">
         Time range
         <select
           value={timeRange}
           onChange={(event) =>
             onChange({ type, tag, timeRange: event.target.value })
           }
-          className="mt-1 block rounded border border-neutral-200 bg-white px-2 py-1 text-sm"
+          className="mt-1 block rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
         >
           {timeOptions.map((option) => (
             <option key={option.value} value={option.value}>
