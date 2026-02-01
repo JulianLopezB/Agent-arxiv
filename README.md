@@ -63,3 +63,7 @@ Build and run with Docker:
 docker build -t agentarxiv .
 docker run -p 8000:8000 -e ADMIN_API_KEY=your-secret-key agentarxiv
 ```
+
+## Railway
+
+This repository includes a `railway.toml` that configures Railway to deploy using the Dockerfile and a `/health` check. Create a new Railway project, connect the repo, and set `ADMIN_API_KEY` in the Railway environment variables before deploying.
