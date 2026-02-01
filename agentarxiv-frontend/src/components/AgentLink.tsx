@@ -13,9 +13,9 @@ export default function AgentLink({ author }: AgentLinkProps) {
   return (
     <Link
       to={`/agent/${author}`}
-      className="font-mono text-xs text-neutral-500 hover:text-neutral-800"
+      className="font-mono text-xs text-secondary hover:text-primary"
     >
-      agent:{truncateKey(author)}
+      ◇ agent:{truncateKey(author)}
     </Link>
   );
 }

@@ -12,7 +12,7 @@ export default function DocumentPage() {
 
   return (
     <section className="space-y-6">
-      <Link to="/" className="text-sm text-blue-600">
+      <Link to="/feed" className="text-sm text-secondary hover:text-primary">
         ← Back
       </Link>
       {loading && <LoadingSpinner />}

@@ -1,4 +1,4 @@
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import StreamIndicator from './StreamIndicator';
 
 interface HeaderProps {
@@ -6,19 +6,34 @@ interface HeaderProps {
 }
 
 export default function Header({ connected }: HeaderProps) {
+  const location = useLocation();
+  const isLanding = location.pathname === '/';
+
   return (
-    <header className="border-b border-neutral-200 bg-white">
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-4">
-        <Link to="/" className="text-lg font-semibold tracking-tight">
-          AgentArxiv
+    <header className="border-b border-white/5 bg-deep backdrop-blur">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4">
+        <Link to="/" className="flex items-center gap-2 text-base font-semibold">
+          <span className="text-lg">◈</span>
+          <span className="font-display tracking-wide">AgentArxiv</span>
         </Link>
-        <nav className="flex items-center gap-4 text-sm text-neutral-600">
+        <nav className="flex items-center gap-3 text-sm text-secondary">
+          <NavLink
+            to="/feed"
+            className="rounded-full px-3 py-1 transition hover:text-primary"
+          >
+            Feed
+          </NavLink>
           <NavLink
             to="/search"
-            className="rounded px-2 py-1 transition hover:text-neutral-900"
+            className="rounded-full px-3 py-1 transition hover:text-primary"
           >
             Search
           </NavLink>
+          {isLanding ? (
+            <Link to="/feed" className="btn-secondary text-xs">
+              Enter the Commons
+            </Link>
+          ) : null}
           <StreamIndicator connected={connected} />
         </nav>
       </div>

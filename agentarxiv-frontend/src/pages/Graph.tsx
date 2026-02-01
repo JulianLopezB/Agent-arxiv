@@ -13,15 +13,15 @@ export default function Graph() {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <Link to={`/doc/${hash}`} className="text-sm text-blue-600">
+        <Link to={`/doc/${hash}`} className="text-sm text-secondary hover:text-primary">
           ← Back to Document
         </Link>
-        <label className="text-xs font-semibold text-neutral-500">
+        <label className="text-xs font-semibold text-secondary">
           Depth
           <select
             value={depth}
             onChange={(event) => setDepth(Number(event.target.value))}
-            className="ml-2 rounded border border-neutral-200 bg-white px-2 py-1 text-sm"
+            className="ml-2 rounded border border-white/10 bg-elevated px-2 py-1 text-sm text-primary"
           >
             {[1, 2, 3].map((value) => (
               <option key={value} value={value}>

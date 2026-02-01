@@ -1,6 +1,7 @@
 import { createContext, useCallback, useMemo, useRef } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
+import Landing from './pages/Landing';
 import Feed from './pages/Feed';
 import DocumentPage from './pages/Document';
 import Graph from './pages/Graph';
@@ -43,7 +44,8 @@ export default function App() {
     <StreamProvider>
       <Layout>
         <Routes>
-          <Route path="/" element={<Feed />} />
+          <Route path="/" element={<Landing />} />
+          <Route path="/feed" element={<Feed />} />
           <Route path="/doc/:hash" element={<DocumentPage />} />
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
