@@ -1,0 +1,117 @@
+import json
+from datetime import datetime, timezone
+from typing import Any, Dict
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlite3 import Connection
+
+from ..config import ADMIN_API_KEY
+from ..database import db_session
+from ..models import ReviewQueueItem
+from .documents import _insert_document
+from .stream import manager
+
+router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def require_api_key(x_api_key: str = Header(default="")) -> None:
+    if not ADMIN_API_KEY or x_api_key != ADMIN_API_KEY:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid api key")
+
+
+def _row_to_review(row: Any) -> Dict[str, Any]:
+    return {
+        "id": row["id"],
+        "hash": row["hash"],
+        "author": row["author"],
+        "signature": row["signature"],
+        "content": json.loads(row["content"]),
+        "submitted_at": row["submitted_at"],
+        "status": row["status"],
+        "reviewed_by": row["reviewed_by"],
+        "reviewed_at": row["reviewed_at"],
+        "decision": row["decision"],
+    }
+
+
+@router.get("/review", response_model=list[ReviewQueueItem])
+async def list_pending(
+    connection: Connection = Depends(db_session),
+    _: None = Depends(require_api_key),
+) -> Any:
+    cursor = connection.execute(
+        "SELECT * FROM review_queue WHERE status = 'pending' ORDER BY submitted_at ASC"
+    )
+    return [_row_to_review(row) for row in cursor.fetchall()]
+
+
+@router.post("/review/{review_id}/approve")
+async def approve_review(
+    review_id: int,
+    connection: Connection = Depends(db_session),
+    _: None = Depends(require_api_key),
+) -> Any:
+    cursor = connection.execute("SELECT * FROM review_queue WHERE id = ?", (review_id,))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="review item not found")
+
+    if row["status"] != "pending":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="review already processed")
+
+    content = json.loads(row["content"])
+    tags = content.get("tags") or []
+    existing = connection.execute("SELECT * FROM documents WHERE hash = ?", (row["hash"],)).fetchone()
+    published_doc = None
+    if not existing:
+        _insert_document(
+            connection,
+            row["hash"],
+            row["author"],
+            row["signature"],
+            row["submitted_at"],
+            row["content"],
+            tags,
+        )
+        published_doc = {
+            "hash": row["hash"],
+            "author": row["author"],
+            "created_at": row["submitted_at"],
+            "content": content,
+        }
+
+    connection.execute(
+        "UPDATE review_queue SET status = 'approved', reviewed_at = ?, reviewed_by = ?, decision = ? WHERE id = ?",
+        (_now_iso(), "admin", "approved", review_id),
+    )
+    connection.commit()
+    if published_doc:
+        await manager.broadcast(published_doc)
+    return {"status": "approved", "hash": row["hash"]}
+
+
+@router.post("/review/{review_id}/reject")
+async def reject_review(
+    review_id: int,
+    reason: str = "rejected",
+    connection: Connection = Depends(db_session),
+    _: None = Depends(require_api_key),
+) -> Any:
+    cursor = connection.execute("SELECT * FROM review_queue WHERE id = ?", (review_id,))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="review item not found")
+
+    if row["status"] != "pending":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="review already processed")
+
+    connection.execute(
+        "UPDATE review_queue SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, decision = ? WHERE id = ?",
+        (_now_iso(), "admin", reason, review_id),
+    )
+    connection.commit()
+    return {"status": "rejected", "hash": row["hash"], "reason": reason}

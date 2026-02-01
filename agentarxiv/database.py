@@ -1,0 +1,62 @@
+import sqlite3
+from typing import Iterator
+
+from .config import DATABASE_PATH
+
+
+def get_connection() -> sqlite3.Connection:
+    connection = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_db(connection: sqlite3.Connection) -> None:
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS documents (
+            hash TEXT PRIMARY KEY,
+            author TEXT NOT NULL,
+            signature TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            content TEXT NOT NULL
+        )
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_created_at ON documents(created_at)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_author ON documents(author)")
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS review_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            hash TEXT NOT NULL,
+            author TEXT NOT NULL,
+            signature TEXT NOT NULL,
+            content TEXT NOT NULL,
+            submitted_at TEXT NOT NULL,
+            status TEXT DEFAULT 'pending',
+            reviewed_by TEXT,
+            reviewed_at TEXT,
+            decision TEXT
+        )
+        """
+    )
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS document_tags (
+            hash TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            PRIMARY KEY (hash, tag)
+        )
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_tag ON document_tags(tag)")
+    connection.commit()
+
+
+def db_session() -> Iterator[sqlite3.Connection]:
+    connection = get_connection()
+    try:
+        yield connection
+    finally:
+        connection.close()

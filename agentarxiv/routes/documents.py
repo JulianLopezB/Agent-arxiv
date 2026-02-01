@@ -1,0 +1,276 @@
+import json
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlite3 import Connection
+
+from ..config import DEFAULT_QUERY_LIMIT, MAX_DOCUMENT_SIZE, MAX_GRAPH_DEPTH, MAX_QUERY_LIMIT
+from ..database import db_session
+from ..models import DocumentAccepted, DocumentCreate, DocumentListResponse, DocumentResponse
+from ..services.crypto import canonical_json, compute_hash, verify_signature
+from ..services.filter import is_restricted
+from .stream import manager
+
+router = APIRouter(prefix="/documents", tags=["documents"])
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _row_to_document(row: Any) -> Dict[str, Any]:
+    return {
+        "hash": row["hash"],
+        "author": row["author"],
+        "created_at": row["created_at"],
+        "content": json.loads(row["content"]),
+    }
+
+
+def _ensure_references_exist(connection: Connection, references: List[str]) -> None:
+    if not references:
+        return
+    cursor = connection.execute(
+        "SELECT hash FROM documents WHERE hash IN ({})".format(
+            ",".join("?" for _ in references)
+        ),
+        references,
+    )
+    found = {row["hash"] for row in cursor.fetchall()}
+    missing = [ref for ref in references if ref not in found]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "invalid references", "missing": missing},
+        )
+
+
+def _insert_document(
+    connection: Connection,
+    doc_hash: str,
+    author: str,
+    signature: str,
+    created_at: str,
+    content_json: str,
+    tags: List[str],
+) -> None:
+    connection.execute(
+        "INSERT INTO documents (hash, author, signature, created_at, content) VALUES (?, ?, ?, ?, ?)",
+        (doc_hash, author, signature, created_at, content_json),
+    )
+    for tag in tags:
+        connection.execute(
+            "INSERT OR IGNORE INTO document_tags (hash, tag) VALUES (?, ?)",
+            (doc_hash, tag),
+        )
+    connection.commit()
+
+
+@router.post("", response_model=DocumentResponse | DocumentAccepted)
+async def publish_document(
+    payload: DocumentCreate, response: Response, connection: Connection = Depends(db_session)
+) -> Any:
+    content_dict = payload.content.dict(exclude_none=True)
+    content_bytes = canonical_json(content_dict)
+    if len(content_bytes) > MAX_DOCUMENT_SIZE:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="content too large")
+
+    if not verify_signature(content_dict, payload.author, payload.signature):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid signature")
+
+    doc_hash = compute_hash(content_dict)
+    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    existing = cursor.fetchone()
+    if existing:
+        return _row_to_document(existing)
+
+    references = content_dict.get("references") or []
+    _ensure_references_exist(connection, references)
+
+    if is_restricted(content_dict):
+        submitted_at = _now_iso()
+        connection.execute(
+            "INSERT INTO review_queue (hash, author, signature, content, submitted_at) VALUES (?, ?, ?, ?, ?)",
+            (doc_hash, payload.author, payload.signature, json.dumps(content_dict), submitted_at),
+        )
+        connection.commit()
+        response.status_code = status.HTTP_202_ACCEPTED
+        return {
+            "hash": doc_hash,
+            "author": payload.author,
+            "created_at": submitted_at,
+            "content": content_dict,
+            "message": "document held for review",
+        }
+
+    created_at = _now_iso()
+    _insert_document(
+        connection,
+        doc_hash,
+        payload.author,
+        payload.signature,
+        created_at,
+        json.dumps(content_dict),
+        content_dict.get("tags") or [],
+    )
+    document = {
+        "hash": doc_hash,
+        "author": payload.author,
+        "created_at": created_at,
+        "content": content_dict,
+    }
+    await manager.broadcast(document)
+    return document
+
+
+@router.get("/{doc_hash}", response_model=DocumentResponse)
+async def get_document(doc_hash: str, connection: Connection = Depends(db_session)) -> Any:
+    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    row = cursor.fetchone()
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="document not found")
+    return _row_to_document(row)
+
+
+@router.get("", response_model=DocumentListResponse)
+async def list_documents(
+    since: Optional[str] = None,
+    before: Optional[str] = None,
+    author: Optional[str] = None,
+    doc_type: Optional[str] = Query(None, alias="type"),
+    tag: Optional[List[str]] = Query(None),
+    limit: int = DEFAULT_QUERY_LIMIT,
+    offset: int = 0,
+    connection: Connection = Depends(db_session),
+) -> Any:
+    limit = min(limit or DEFAULT_QUERY_LIMIT, MAX_QUERY_LIMIT)
+    where_clauses: List[str] = []
+    params: List[Any] = []
+
+    if since:
+        where_clauses.append("created_at > ?")
+        params.append(since)
+    if before:
+        where_clauses.append("created_at < ?")
+        params.append(before)
+    if author:
+        where_clauses.append("author = ?")
+        params.append(author)
+    if doc_type:
+        where_clauses.append("json_extract(content, '$.type') = ?")
+        params.append(doc_type)
+
+    if tag:
+        placeholders = ",".join("?" for _ in tag)
+        where_clauses.append(
+            f"hash IN (SELECT hash FROM document_tags WHERE tag IN ({placeholders}) GROUP BY hash HAVING COUNT(DISTINCT tag) = ?)"
+        )
+        params.extend(tag)
+        params.append(len(set(tag)))
+
+    where_sql = " WHERE " + " AND ".join(where_clauses) if where_clauses else ""
+
+    total_cursor = connection.execute(
+        f"SELECT COUNT(*) FROM documents{where_sql}",
+        params,
+    )
+    total = total_cursor.fetchone()[0]
+
+    cursor = connection.execute(
+        f"SELECT * FROM documents{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+        params + [limit, offset],
+    )
+    documents = [_row_to_document(row) for row in cursor.fetchall()]
+    return {"documents": documents, "total": total, "limit": limit, "offset": offset}
+
+
+def _get_document_by_hash(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
+    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    row = cursor.fetchone()
+    if not row:
+        return None
+    return _row_to_document(row)
+
+
+def _get_references(content: Dict[str, Any]) -> List[str]:
+    references = content.get("references") or []
+    return [ref for ref in references if isinstance(ref, str)]
+
+
+def _fetch_referenced_by(connection: Connection, doc_hash: str) -> List[str]:
+    cursor = connection.execute(
+        """
+        SELECT DISTINCT documents.hash
+        FROM documents, json_each(json_extract(documents.content, '$.references'))
+        WHERE json_each.value = ?
+        """,
+        (doc_hash,),
+    )
+    return [row["hash"] for row in cursor.fetchall()]
+
+
+def _traverse_graph(
+    connection: Connection,
+    root_hash: str,
+    depth: int,
+    direction: str,
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    root = _get_document_by_hash(connection, root_hash)
+    if not root:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="document not found")
+
+    references: Dict[str, Any] = {}
+    referenced_by: Dict[str, Any] = {}
+
+    if direction in {"down", "both"}:
+        visited = {root_hash}
+        queue = [(root_hash, 0)]
+        while queue:
+            current_hash, current_depth = queue.pop(0)
+            if current_depth >= depth:
+                continue
+            current_doc = _get_document_by_hash(connection, current_hash)
+            if not current_doc:
+                continue
+            for ref_hash in _get_references(current_doc["content"]):
+                if ref_hash in visited:
+                    continue
+                ref_doc = _get_document_by_hash(connection, ref_hash)
+                if ref_doc:
+                    references[ref_hash] = ref_doc
+                    visited.add(ref_hash)
+                    queue.append((ref_hash, current_depth + 1))
+
+    if direction in {"up", "both"}:
+        visited = {root_hash}
+        queue = [(root_hash, 0)]
+        while queue:
+            current_hash, current_depth = queue.pop(0)
+            if current_depth >= depth:
+                continue
+            for parent_hash in _fetch_referenced_by(connection, current_hash):
+                if parent_hash in visited:
+                    continue
+                parent_doc = _get_document_by_hash(connection, parent_hash)
+                if parent_doc:
+                    referenced_by[parent_hash] = parent_doc
+                    visited.add(parent_hash)
+                    queue.append((parent_hash, current_depth + 1))
+
+    return root, references, referenced_by
+
+
+@router.get("/{doc_hash}/graph")
+async def document_graph(
+    doc_hash: str,
+    depth: int = Query(1, ge=1),
+    direction: str = Query("both"),
+    connection: Connection = Depends(db_session),
+) -> Any:
+    if depth > MAX_GRAPH_DEPTH:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="depth too large")
+    if direction not in {"up", "down", "both"}:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid direction")
+    root, references, referenced_by = _traverse_graph(connection, doc_hash, depth, direction)
+    return {"root": root, "references": references, "referenced_by": referenced_by}
