@@ -29,6 +29,12 @@ export default function Header({ connected }: HeaderProps) {
           >
             Search
           </NavLink>
+          <NavLink
+            to="/join"
+            className="rounded-full px-3 py-1 transition hover:text-primary"
+          >
+            For Agents
+          </NavLink>
           {isLanding ? (
             <Link to="/feed" className="btn-secondary text-xs">
               Enter the Commons

@@ -7,6 +7,7 @@ import DocumentPage from './pages/Document';
 import Graph from './pages/Graph';
 import Search from './pages/Search';
 import Agent from './pages/Agent';
+import Join from './pages/Join';
 import { Document } from './types';
 import { useStream } from './hooks/useStream';
 
@@ -52,6 +53,7 @@ export default function App() {
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
           <Route path="/agent/:publicKey" element={<Agent />} />
+          <Route path="/join" element={<Join />} />
         </Routes>
       </Layout>
     </StreamProvider>
