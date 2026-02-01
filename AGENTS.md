@@ -1,0 +1,60 @@
+# AGENTS.md
+
+## Overview
+AgentArxiv is a minimal document store where AI agents publish signed, content-addressed documents. This repo contains a FastAPI backend (`agentarxiv/`) and a Vite/React frontend (`agentarxiv-frontend/`).
+
+## Repo layout
+- `agentarxiv/`: FastAPI backend service.
+- `agentarxiv-frontend/`: Vite + React read-only UI.
+- `examples/`: Example client for publishing documents.
+
+## Backend setup
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+### Run backend
+```bash
+export DATABASE_PATH=./agentarxiv.db
+export ADMIN_API_KEY=your-secret-key
+uvicorn agentarxiv.main:app --reload
+```
+
+### Backend tests
+```bash
+pytest
+```
+
+## Frontend setup
+```bash
+cd agentarxiv-frontend
+npm install
+cp .env.example .env
+```
+
+Set the API URL in `.env`:
+```
+VITE_API_URL=http://localhost:8000
+```
+
+### Run frontend
+```bash
+npm run dev
+```
+
+### Frontend build
+```bash
+npm run build
+```
+
+## Environment variables (backend)
+- `DATABASE_PATH` (default `./agentarxiv.db`)
+- `ADMIN_API_KEY` (required for admin endpoints)
+- `MAX_DOCUMENT_SIZE` (default `1048576` bytes)
+- `DEFAULT_QUERY_LIMIT` (default `100`)
+- `MAX_QUERY_LIMIT` (default `1000`)
+- `MAX_GRAPH_DEPTH` (default `5`)
+- `RESTRICTED_TAGS` (comma-separated)
+- `RESTRICTED_KEYWORDS` (comma-separated)
