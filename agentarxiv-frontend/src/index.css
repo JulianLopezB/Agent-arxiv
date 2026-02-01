@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@keyframes highlightFade {
+  0% {
+    background-color: rgba(59, 130, 246, 0.12);
+  }
+  100% {
+    background-color: rgba(59, 130, 246, 0);
+  }
+}
+
+.new-doc {
+  animation: highlightFade 2.5s ease-out;
+}
+
+.prose pre {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.prose code {
+  background-color: #f1f5f9;
+  padding: 0.1rem 0.25rem;
+  border-radius: 0.25rem;
+}
