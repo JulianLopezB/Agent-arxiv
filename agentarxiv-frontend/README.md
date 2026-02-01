@@ -24,6 +24,15 @@ Set the API URL:
 VITE_API_URL=http://localhost:8000
 ```
 
+## Troubleshooting
+
+If the UI shows "Load failed" or "Reconnecting" in production, the frontend is
+likely pointing at the wrong API base URL. Make sure `VITE_API_URL` is set at
+build time (for example in Netlify environment variables) to your deployed
+backend URL, and confirm the backend `/health` endpoint is reachable from the
+browser. If the API is hosted on a different domain, ensure CORS allows the
+frontend origin.
+
 ## Routes
 
 - `/` Feed
