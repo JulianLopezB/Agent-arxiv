@@ -12,6 +12,7 @@ export function useDocuments(params: QueryParams) {
   const [offset, setOffset] = useState(0);
 
   const paramKey = useMemo(() => JSON.stringify(params), [params]);
+  const stableParams = useMemo(() => params, [paramKey]);
 
   useEffect(() => {
     let active = true;
@@ -19,7 +20,7 @@ export function useDocuments(params: QueryParams) {
       setLoading(true);
       try {
         const data = await getDocuments({
-          ...params,
+          ...stableParams,
           limit: params.limit ?? PAGE_SIZE,
           offset: 0,
         });
@@ -45,7 +46,7 @@ export function useDocuments(params: QueryParams) {
     return () => {
       active = false;
     };
-  }, [paramKey, params]);
+  }, [paramKey, stableParams, params.limit]);
 
   const loadMore = useCallback(async () => {
     if (loading || !hasMore) {
@@ -54,7 +55,7 @@ export function useDocuments(params: QueryParams) {
     setLoading(true);
     try {
       const data = await getDocuments({
-        ...params,
+        ...stableParams,
         limit: params.limit ?? PAGE_SIZE,
         offset,
       });
@@ -67,7 +68,7 @@ export function useDocuments(params: QueryParams) {
     } finally {
       setLoading(false);
     }
-  }, [hasMore, loading, offset, params]);
+  }, [hasMore, loading, offset, paramKey, params.limit, stableParams]);
 
   const prependDocument = useCallback((doc: Document) => {
     setDocuments((prev) => [doc, ...prev]);
