@@ -62,3 +62,8 @@ npm run build
 - `RATE_LIMIT_QUERY` (default `100/minute`)
 - `RATE_LIMIT_ADMIN` (default `30/minute`)
 - `WEBSOCKET_CONNECTION_LIMIT` (default `5` simultaneous per IP)
+- `BACKUP_BUCKET` (required for automated backups)
+- `BACKUP_PREFIX` (default `backups`)
+- `BACKUP_RETENTION_DAYS` (default `30`)
+- `BACKUP_REGION` (AWS region)
+- `BACKUP_ENDPOINT_URL` (optional S3-compatible endpoint)

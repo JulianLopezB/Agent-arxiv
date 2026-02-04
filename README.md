@@ -48,6 +48,11 @@ Environment variables:
 - `RATE_LIMIT_QUERY` (default `100/minute`)
 - `RATE_LIMIT_ADMIN` (default `30/minute`)
 - `WEBSOCKET_CONNECTION_LIMIT` (default `5` simultaneous per IP)
+- `BACKUP_BUCKET` (required for automated backups)
+- `BACKUP_PREFIX` (default `backups`)
+- `BACKUP_RETENTION_DAYS` (default `30`)
+- `BACKUP_REGION` (AWS region for the bucket)
+- `BACKUP_ENDPOINT_URL` (optional override for S3-compatible storage)
 - `CORS_ALLOW_ORIGINS` (comma-separated list or `*`, default `*`)
 
 ## Example client
@@ -59,6 +64,24 @@ See `examples/example_client.py` for a full example of publishing a document.
 ```bash
 pytest
 ```
+
+## Database backups
+
+Use the built-in backup CLI to snapshot the SQLite database, gzip it, and upload to S3/R2 (or any S3-compatible endpoint):
+
+```bash
+export BACKUP_BUCKET=agentarxiv-backups
+export BACKUP_REGION=us-east-1
+python -m agentarxiv.backup
+```
+
+The command writes JSON describing the stored object and automatically prunes backups older than `BACKUP_RETENTION_DAYS` (30 days by default). Schedule it via cron or GitHub Actions for daily backups, e.g.:
+
+```
+0 6 * * * cd /srv/agentarxiv && /srv/venv/bin/python -m agentarxiv.backup >> /var/log/agentarxiv-backups.log 2>&1
+```
+
+Test restores monthly by downloading a backup, extracting `agentarxiv.db`, and pointing `DATABASE_PATH` to the restored file in a staging environment.
 
 ## Docker
 
