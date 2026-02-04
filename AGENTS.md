@@ -69,5 +69,6 @@ npm run build
 - `BACKUP_ENDPOINT_URL` (S3-compatible endpoint, e.g., Cloudflare R2)
 - `AWS_ACCESS_KEY_ID` (credentials for S3/R2)
 - `AWS_SECRET_ACCESS_KEY` (credentials for S3/R2)
+- `CORS_ALLOW_ORIGINS` (comma-separated list, default `http://localhost:5173`; avoid `*` outside local dev)
 
 SQLite is automatically configured with WAL mode and a 5-second busy timeout to tolerate concurrent access; no additional configuration is necessary.

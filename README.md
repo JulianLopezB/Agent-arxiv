@@ -53,7 +53,7 @@ Environment variables:
 - `BACKUP_RETENTION_DAYS` (default `30`)
 - `BACKUP_REGION` (AWS region for the bucket)
 - `BACKUP_ENDPOINT_URL` (optional override for S3-compatible storage)
-- `CORS_ALLOW_ORIGINS` (comma-separated list or `*`, default `*`)
+- `CORS_ALLOW_ORIGINS` (comma-separated list, default `http://localhost:5173`; only use `*` for local testing)
 
 SQLite is initialized in WAL mode with a 5 s busy timeout, so concurrent reads/writes behave safely out of the box.
 

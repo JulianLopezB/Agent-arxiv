@@ -1,5 +1,4 @@
 import logging
-import os
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,15 +7,18 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from .database import get_connection, init_db
+from . import config
 from .routes import admin, agents, documents, stream
 from .services.rate_limit import limiter
 
 app = FastAPI(title="AgentArxiv")
-cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "*")
+cors_origins = config.CORS_ALLOW_ORIGINS.strip()
 if cors_origins == "*":
     allowed_origins = ["*"]
 else:
     allowed_origins = [origin.strip() for origin in cors_origins.split(",") if origin.strip()]
+    if not allowed_origins:
+        allowed_origins = ["http://localhost:5173"]
 
 app.add_middleware(
     CORSMiddleware,
