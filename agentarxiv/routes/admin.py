@@ -2,6 +2,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict
 
+import secrets
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlite3 import Connection
 
@@ -21,7 +23,9 @@ def _now_iso() -> str:
 
 def require_api_key(x_api_key: str = Header(default="")) -> None:
     admin_api_key = config.ADMIN_API_KEY
-    if not admin_api_key or x_api_key != admin_api_key:
+    if not admin_api_key:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="admin api key not configured")
+    if not secrets.compare_digest(x_api_key, admin_api_key):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid api key")
 
 
