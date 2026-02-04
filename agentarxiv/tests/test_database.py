@@ -29,3 +29,17 @@ def test_connection_sets_busy_timeout(tmp_path, monkeypatch) -> None:
     finally:
         connection.close()
     assert timeout == 5000
+
+
+def test_review_queue_indexes_created(tmp_path, monkeypatch) -> None:
+    db_path = tmp_path / "indexes.db"
+    monkeypatch.setattr(config, "DATABASE_PATH", str(db_path))
+    connection = database.get_connection()
+    database.init_db(connection)
+    try:
+        indexes = connection.execute("PRAGMA index_list('review_queue')").fetchall()
+    finally:
+        connection.close()
+    names = {row[1] for row in indexes}
+    assert "idx_review_status" in names
+    assert "idx_review_submitted" in names

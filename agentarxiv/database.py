@@ -43,6 +43,8 @@ def init_db(connection: sqlite3.Connection) -> None:
         )
         """
     )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_review_status ON review_queue(status)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_review_submitted ON review_queue(submitted_at)")
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS document_tags (
