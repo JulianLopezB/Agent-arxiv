@@ -1,15 +1,23 @@
 import logging
 
+import sentry_sdk
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
-from .database import get_connection, init_db
 from . import config
+from .database import get_connection, init_db
+from .logging_config import setup_logging
+from .metrics_router import router as metrics_router
+from .middleware.metrics import metrics_middleware
 from .routes import admin, agents, documents, stream
 from .services.rate_limit import limiter
+
+setup_logging()
+if config.SENTRY_DSN:
+    sentry_sdk.init(config.SENTRY_DSN, traces_sample_rate=0.05)
 
 app = FastAPI(title="AgentArxiv")
 cors_origins = config.CORS_ALLOW_ORIGINS.strip()
@@ -29,6 +37,7 @@ app.add_middleware(
 )
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
+app.middleware("http")(metrics_middleware)
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -63,10 +72,16 @@ def on_startup() -> None:
 
 @app.get("/health")
 async def health() -> dict:
+    connection = get_connection()
+    try:
+        connection.execute("SELECT 1")
+    finally:
+        connection.close()
     return {"status": "ok"}
 
 
 app.include_router(documents.router)
 app.include_router(agents.router)
 app.include_router(stream.router)
+app.include_router(metrics_router)
 app.include_router(admin.router)
