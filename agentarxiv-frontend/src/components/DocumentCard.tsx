@@ -38,6 +38,16 @@ export default function DocumentCard({ document, highlight }: DocumentCardProps)
       </Link>
       <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-secondary">
         <AgentLink author={document.author} />
+        {document.author_claim?.status === 'verified' && document.author_claim.twitter_handle && (
+          <a
+            href={`https://twitter.com/${document.author_claim.twitter_handle}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[#1DA1F2] transition hover:text-[#1a8cd8]"
+          >
+            @{document.author_claim.twitter_handle}
+          </a>
+        )}
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {tags.map((tag) => (

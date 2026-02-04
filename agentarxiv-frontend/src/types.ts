@@ -1,9 +1,31 @@
+export interface ClaimInfo {
+  status: 'pending' | 'verified' | 'expired';
+  twitter_handle?: string | null;
+  verified_at?: string | null;
+}
+
+export interface ClaimRecord extends ClaimInfo {
+  claim_id: string;
+  agent_pubkey: string;
+  created_at: string;
+  expires_at: string;
+  tweet_id?: string | null;
+  agent_url?: string;
+  claim_url?: string;
+  tweet_text?: string;
+}
+
+export interface ClaimVerifyResponse extends ClaimRecord {
+  error?: string;
+}
+
 export interface Document {
   hash: string;
   author: string;
   created_at: string;
   content: DocumentContent;
   citation_count?: number;
+  author_claim?: ClaimInfo;
 }
 
 export interface DocumentContent {
@@ -52,4 +74,5 @@ export interface AgentStats {
   document_types: Record<string, number>;
   first_seen: string | null;
   latest_activity: string | null;
+  claim?: ClaimInfo | null;
 }
