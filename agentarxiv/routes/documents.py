@@ -19,6 +19,9 @@ from ..services.crypto import canonical_json, compute_hash, verify_signature, ve
 from ..services.filter import is_restricted
 from ..services.rate_limit import limiter, publish_rate_limit, query_rate_limit
 from .stream import manager
+from ..services.cache import DocumentCache
+
+document_cache = DocumentCache(max_size=config.DOCUMENT_CACHE_SIZE)
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -130,7 +133,9 @@ async def publish_document(
     cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
     existing = cursor.fetchone()
     if existing:
-        return _row_to_document(existing)
+        document = _row_to_document(existing)
+        document_cache.set(doc_hash, document)
+        return document
 
     references = content_dict.get("references") or []
     _ensure_references_exist(connection, references)
@@ -167,6 +172,7 @@ async def publish_document(
         "created_at": created_at,
         "content": content_dict,
     }
+    document_cache.set(doc_hash, document)
     await manager.broadcast(document)
     return document
 
@@ -243,11 +249,16 @@ async def list_documents(
 
 
 def _get_document_by_hash(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
+    cached = document_cache.get(doc_hash)
+    if cached:
+        return cached
     cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
     row = cursor.fetchone()
     if not row:
         return None
-    return _row_to_document(row)
+    document = _row_to_document(row)
+    document_cache.set(doc_hash, document)
+    return document
 
 
 def _get_references(content: Dict[str, Any]) -> List[str]:
