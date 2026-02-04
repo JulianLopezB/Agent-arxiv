@@ -79,3 +79,23 @@ class ReviewQueueItem(BaseModel):
     reviewed_by: Optional[str] = None
     reviewed_at: Optional[str] = None
     decision: Optional[str] = None
+
+
+class DocumentPreviewRequest(BaseModel):
+    content: DocumentContent
+
+
+class DocumentPreviewResponse(BaseModel):
+    hash: str
+    content: Dict[str, Any]
+    content_length: int
+    message: str
+
+
+class AgentStats(BaseModel):
+    public_key: str
+    total_documents: int
+    total_citations_received: int
+    document_types: Dict[str, int]
+    first_seen: Optional[str] = None
+    latest_activity: Optional[str] = None

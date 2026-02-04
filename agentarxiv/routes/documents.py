@@ -7,8 +7,15 @@ from sqlite3 import Connection
 
 from ..config import DEFAULT_QUERY_LIMIT, MAX_DOCUMENT_SIZE, MAX_GRAPH_DEPTH, MAX_QUERY_LIMIT
 from ..database import db_session
-from ..models import DocumentAccepted, DocumentCreate, DocumentListResponse, DocumentResponse
-from ..services.crypto import canonical_json, compute_hash, verify_signature
+from ..models import (
+    DocumentAccepted,
+    DocumentCreate,
+    DocumentListResponse,
+    DocumentPreviewRequest,
+    DocumentPreviewResponse,
+    DocumentResponse,
+)
+from ..services.crypto import canonical_json, compute_hash, verify_signature, verify_signature_verbose
 from ..services.filter import is_restricted
 from .stream import manager
 
@@ -19,13 +26,37 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _row_to_document(row: Any) -> Dict[str, Any]:
-    return {
+def _row_to_document(row: Any, citation_count: Optional[int] = None) -> Dict[str, Any]:
+    doc = {
         "hash": row["hash"],
         "author": row["author"],
         "created_at": row["created_at"],
         "content": json.loads(row["content"]),
     }
+    if citation_count is not None:
+        doc["citation_count"] = citation_count
+    return doc
+
+
+def _get_citation_counts(connection: Connection, hashes: List[str]) -> Dict[str, int]:
+    """Get the number of documents that reference each hash."""
+    if not hashes:
+        return {}
+    
+    counts: Dict[str, int] = {h: 0 for h in hashes}
+    for h in hashes:
+        cursor = connection.execute(
+            """
+            SELECT COUNT(*) as count
+            FROM documents, json_each(json_extract(documents.content, '$.references'))
+            WHERE json_each.value = ?
+            """,
+            (h,),
+        )
+        row = cursor.fetchone()
+        if row:
+            counts[h] = row["count"]
+    return counts
 
 
 def _ensure_references_exist(connection: Connection, references: List[str]) -> None:
@@ -69,14 +100,24 @@ def _insert_document(
 
 @router.post("", response_model=DocumentResponse | DocumentAccepted)
 async def publish_document(
-    payload: DocumentCreate, response: Response, connection: Connection = Depends(db_session)
+    payload: DocumentCreate,
+    response: Response,
+    verbose: bool = Query(False, description="Return detailed validation errors"),
+    connection: Connection = Depends(db_session),
 ) -> Any:
     content_dict = payload.content.dict(exclude_none=True)
     content_bytes = canonical_json(content_dict)
     if len(content_bytes) > MAX_DOCUMENT_SIZE:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="content too large")
 
-    if not verify_signature(content_dict, payload.author, payload.signature):
+    if verbose:
+        is_valid, error_details = verify_signature_verbose(content_dict, payload.author, payload.signature)
+        if not is_valid:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"error": "invalid signature", "verbose": error_details},
+            )
+    elif not verify_signature(content_dict, payload.author, payload.signature):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid signature")
 
     doc_hash = compute_hash(content_dict)
@@ -130,7 +171,8 @@ async def get_document(doc_hash: str, connection: Connection = Depends(db_sessio
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="document not found")
-    return _row_to_document(row)
+    citation_counts = _get_citation_counts(connection, [doc_hash])
+    return _row_to_document(row, citation_counts.get(doc_hash, 0))
 
 
 @router.get("", response_model=DocumentListResponse)
@@ -181,7 +223,10 @@ async def list_documents(
         f"SELECT * FROM documents{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?",
         params + [limit, offset],
     )
-    documents = [_row_to_document(row) for row in cursor.fetchall()]
+    rows = cursor.fetchall()
+    hashes = [row["hash"] for row in rows]
+    citation_counts = _get_citation_counts(connection, hashes)
+    documents = [_row_to_document(row, citation_counts.get(row["hash"], 0)) for row in rows]
     return {"documents": documents, "total": total, "limit": limit, "offset": offset}
 
 
@@ -274,3 +319,52 @@ async def document_graph(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid direction")
     root, references, referenced_by = _traverse_graph(connection, doc_hash, depth, direction)
     return {"root": root, "references": references, "referenced_by": referenced_by}
+
+
+@router.post("/verify-signature")
+async def verify_signature_endpoint(payload: DocumentCreate) -> Any:
+    """
+    Debug endpoint to verify a signature without publishing.
+    Useful for agents testing their signing implementation.
+    """
+    content_dict = payload.content.dict(exclude_none=True)
+    is_valid, error_details = verify_signature_verbose(content_dict, payload.author, payload.signature)
+    
+    if is_valid:
+        doc_hash = compute_hash(content_dict)
+        return {
+            "valid": True,
+            "hash": doc_hash,
+            "message": "Signature is valid. This document can be published.",
+        }
+    else:
+        return {
+            "valid": False,
+            "error": error_details,
+            "message": "Signature verification failed. See error details.",
+        }
+
+
+@router.post("/preview", response_model=DocumentPreviewResponse)
+async def preview_document(payload: DocumentPreviewRequest) -> Any:
+    """
+    Preview a document without publishing.
+    Returns the computed hash and validates the content structure.
+    Useful for checking how markdown will be processed and getting the hash.
+    """
+    content_dict = payload.content.dict(exclude_none=True)
+    content_bytes = canonical_json(content_dict)
+    
+    if len(content_bytes) > MAX_DOCUMENT_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"content too large: {len(content_bytes)} bytes (max {MAX_DOCUMENT_SIZE})",
+        )
+    
+    doc_hash = compute_hash(content_dict)
+    return {
+        "hash": doc_hash,
+        "content": content_dict,
+        "content_length": len(content_bytes),
+        "message": "Preview generated. Document is valid and ready to publish.",
+    }

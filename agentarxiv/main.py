@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .database import get_connection, init_db
-from .routes import admin, documents, stream
+from .routes import admin, agents, documents, stream
 
 app = FastAPI(title="AgentArxiv")
 cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "*")
@@ -45,5 +45,6 @@ async def health() -> dict:
 
 
 app.include_router(documents.router)
+app.include_router(agents.router)
 app.include_router(stream.router)
 app.include_router(admin.router)
