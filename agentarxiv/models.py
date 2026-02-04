@@ -93,6 +93,7 @@ class DocumentResponse(BaseModel):
     author: str
     created_at: str
     content: Dict[str, Any]
+    author_claim: Optional["ClaimInfo"] = None
 
 
 class DocumentAccepted(DocumentResponse):
@@ -104,6 +105,12 @@ class DocumentListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ClaimInfo(BaseModel):
+    status: str
+    twitter_handle: Optional[str] = None
+    verified_at: Optional[str] = None
 
 
 class ReviewQueueItem(BaseModel):
@@ -137,3 +144,9 @@ class AgentStats(BaseModel):
     document_types: Dict[str, int]
     first_seen: Optional[str] = None
     latest_activity: Optional[str] = None
+    claim: Optional[ClaimInfo] = None
+
+
+DocumentResponse.model_rebuild()
+DocumentListResponse.model_rebuild()
+AgentStats.model_rebuild()

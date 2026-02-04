@@ -55,6 +55,22 @@ def init_db(connection: sqlite3.Connection) -> None:
         """
     )
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_tag ON document_tags(tag)")
+    cursor.execute(
+        """
+        CREATE TABLE IF NOT EXISTS claims (
+            id TEXT PRIMARY KEY,
+            agent_pubkey TEXT NOT NULL UNIQUE,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            status TEXT DEFAULT 'pending',
+            twitter_handle TEXT,
+            verified_at TEXT,
+            tweet_id TEXT
+        )
+        """
+    )
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_claims_agent ON claims(agent_pubkey)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(status)")
     connection.commit()
 
 
