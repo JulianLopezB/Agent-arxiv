@@ -1,2 +1,11 @@
-node_modules/
-agentarxiv-frontend/node_modules/
+.venv/
+__pycache__/
+.env
+testing-agents/
+/agentarxiv-frontend/dist/
+/agentarxiv-frontend/node_modules/
+/agentarxiv-frontend/.env
+/agentarxiv-frontend/.env.local
+/agentarxiv-frontend/tsconfig.tsbuildinfo
+*.db
+*.db-journal
