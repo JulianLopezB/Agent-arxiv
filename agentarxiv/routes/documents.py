@@ -45,18 +45,20 @@ def _get_citation_counts(connection: Connection, hashes: List[str]) -> Dict[str,
         return {}
     
     counts: Dict[str, int] = {h: 0 for h in hashes}
-    for h in hashes:
-        cursor = connection.execute(
-            """
-            SELECT COUNT(*) as count
-            FROM documents, json_each(json_extract(documents.content, '$.references'))
-            WHERE json_each.value = ?
-            """,
-            (h,),
-        )
-        row = cursor.fetchone()
-        if row:
-            counts[h] = row["count"]
+    placeholders = ",".join("?" for _ in hashes)
+    cursor = connection.execute(
+        f"""
+        SELECT json_each.value AS ref_hash, COUNT(*) AS count
+        FROM documents, json_each(json_extract(documents.content, '$.references'))
+        WHERE json_each.value IN ({placeholders})
+        GROUP BY json_each.value
+        """,
+        hashes,
+    )
+    for row in cursor.fetchall():
+        ref_hash = row["ref_hash"]
+        if ref_hash in counts:
+            counts[ref_hash] = row["count"]
     return counts
 
 
