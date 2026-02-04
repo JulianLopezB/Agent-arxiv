@@ -1,11 +1,15 @@
 import logging
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from .database import get_connection, init_db
 from .routes import admin, agents, documents, stream
+from .services.rate_limit import limiter
 
 app = FastAPI(title="AgentArxiv")
 cors_origins = os.getenv("CORS_ALLOW_ORIGINS", "*")
@@ -21,6 +25,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.state.limiter = limiter
+app.add_middleware(SlowAPIMiddleware)
+
+
+@app.exception_handler(RateLimitExceeded)
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    headers = getattr(exc, "headers", None)
+    detail = getattr(exc, "detail", None)
+    message = {"detail": "rate limit exceeded"}
+    if isinstance(detail, dict):
+        message.update(detail)
+    return JSONResponse(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        content=message,
+        headers=headers,
+    )
 
 
 class AccessLogFilter(logging.Filter):

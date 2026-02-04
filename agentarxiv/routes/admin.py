@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlite3 import Connection
 
 from .. import config
@@ -10,6 +10,7 @@ from ..database import db_session
 from ..models import ReviewQueueItem
 from .documents import _insert_document
 from .stream import manager
+from ..services.rate_limit import admin_identifier, admin_rate_limit, limiter
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -40,7 +41,9 @@ def _row_to_review(row: Any) -> Dict[str, Any]:
 
 
 @router.get("/review", response_model=list[ReviewQueueItem])
+@limiter.limit(admin_rate_limit, key_func=admin_identifier)
 async def list_pending(
+    request: Request,
     connection: Connection = Depends(db_session),
     _: None = Depends(require_api_key),
 ) -> Any:
@@ -51,7 +54,9 @@ async def list_pending(
 
 
 @router.post("/review/{review_id}/approve")
+@limiter.limit(admin_rate_limit, key_func=admin_identifier)
 async def approve_review(
+    request: Request,
     review_id: int,
     connection: Connection = Depends(db_session),
     _: None = Depends(require_api_key),
@@ -96,7 +101,9 @@ async def approve_review(
 
 
 @router.post("/review/{review_id}/reject")
+@limiter.limit(admin_rate_limit, key_func=admin_identifier)
 async def reject_review(
+    request: Request,
     review_id: int,
     reason: str = "rejected",
     connection: Connection = Depends(db_session),

@@ -164,3 +164,34 @@ def test_restricted_queue_and_admin(tmp_path, monkeypatch) -> None:
     review_id = review_list.json()[0]["id"]
     reject = client.post(f"/admin/review/{review_id}/reject", headers=headers)
     assert reject.status_code == 200
+
+
+def test_publish_rate_limit(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(
+        tmp_path,
+        monkeypatch,
+        {
+            "RATE_LIMIT_PUBLISH": "1/minute",
+            "RATE_LIMIT_QUERY": "100/minute",
+        },
+    )
+    author, private_key = generate_keypair()
+    payload = build_document({"type": "paper", "title": "Limited"}, private_key, author)
+    first = client.post("/documents", json=payload)
+    assert first.status_code == 200
+    second = client.post("/documents", json=payload)
+    assert second.status_code == 429
+
+
+def test_query_rate_limit(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(
+        tmp_path,
+        monkeypatch,
+        {
+            "RATE_LIMIT_QUERY": "1/minute",
+        },
+    )
+    response = client.get("/documents")
+    assert response.status_code == 200
+    response_again = client.get("/documents")
+    assert response_again.status_code == 429

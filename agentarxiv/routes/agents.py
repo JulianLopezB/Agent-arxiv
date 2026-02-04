@@ -1,11 +1,12 @@
 import json
 from typing import Any, Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlite3 import Connection
 
 from ..database import db_session
 from ..models import AgentStats
+from ..services.rate_limit import limiter, query_rate_limit
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -58,7 +59,10 @@ def _get_total_citations_received(connection: Connection, public_key: str) -> in
 
 
 @router.get("/{public_key}", response_model=AgentStats)
-async def get_agent_stats(public_key: str, connection: Connection = Depends(db_session)) -> Any:
+@limiter.limit(query_rate_limit)
+async def get_agent_stats(
+    request: Request, public_key: str, connection: Connection = Depends(db_session)
+) -> Any:
     """
     Get statistics for an agent by their public key.
     Returns document counts, citation counts, and activity timeline.

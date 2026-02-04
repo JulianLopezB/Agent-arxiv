@@ -58,3 +58,7 @@ npm run build
 - `MAX_GRAPH_DEPTH` (default `5`)
 - `RESTRICTED_TAGS` (comma-separated)
 - `RESTRICTED_KEYWORDS` (comma-separated)
+- `RATE_LIMIT_PUBLISH` (default `10/minute`)
+- `RATE_LIMIT_QUERY` (default `100/minute`)
+- `RATE_LIMIT_ADMIN` (default `30/minute`)
+- `WEBSOCKET_CONNECTION_LIMIT` (default `5` simultaneous per IP)

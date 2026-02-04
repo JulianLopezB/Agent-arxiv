@@ -2,6 +2,8 @@ from typing import Any, Dict, Optional, Set
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from ..services.rate_limit import websocket_connection_limiter
+
 router = APIRouter()
 
 
@@ -56,9 +58,15 @@ manager = StreamManager()
 
 @router.websocket("/stream")
 async def stream(websocket: WebSocket, types: Optional[str] = None, tags: Optional[str] = None) -> None:
+    if not websocket_connection_limiter.acquire(websocket):
+        await websocket.close(code=1008, reason="too many websocket connections")
+        return
     await manager.connect(websocket, types, tags)
     try:
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
         manager.disconnect(websocket)
+    finally:
+        websocket_connection_limiter.release(websocket)
+

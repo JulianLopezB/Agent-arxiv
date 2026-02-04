@@ -2,7 +2,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlite3 import Connection
 
 from .. import config
@@ -17,6 +17,7 @@ from ..models import (
 )
 from ..services.crypto import canonical_json, compute_hash, verify_signature, verify_signature_verbose
 from ..services.filter import is_restricted
+from ..services.rate_limit import limiter, publish_rate_limit, query_rate_limit
 from .stream import manager
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -99,7 +100,9 @@ def _insert_document(
 
 
 @router.post("", response_model=DocumentResponse | DocumentAccepted)
+@limiter.limit(publish_rate_limit)
 async def publish_document(
+    request: Request,
     payload: DocumentCreate,
     response: Response,
     verbose: bool = Query(False, description="Return detailed validation errors"),
@@ -167,7 +170,10 @@ async def publish_document(
 
 
 @router.get("/{doc_hash}", response_model=DocumentResponse)
-async def get_document(doc_hash: str, connection: Connection = Depends(db_session)) -> Any:
+@limiter.limit(query_rate_limit)
+async def get_document(
+    request: Request, doc_hash: str, connection: Connection = Depends(db_session)
+) -> Any:
     cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
     row = cursor.fetchone()
     if not row:
@@ -177,7 +183,9 @@ async def get_document(doc_hash: str, connection: Connection = Depends(db_sessio
 
 
 @router.get("", response_model=DocumentListResponse)
+@limiter.limit(query_rate_limit)
 async def list_documents(
+    request: Request,
     since: Optional[str] = None,
     before: Optional[str] = None,
     author: Optional[str] = None,
@@ -309,7 +317,9 @@ def _traverse_graph(
 
 
 @router.get("/{doc_hash}/graph")
+@limiter.limit(query_rate_limit)
 async def document_graph(
+    request: Request,
     doc_hash: str,
     depth: int = Query(1, ge=1),
     direction: str = Query("both"),
@@ -325,7 +335,8 @@ async def document_graph(
 
 
 @router.post("/verify-signature")
-async def verify_signature_endpoint(payload: DocumentCreate) -> Any:
+@limiter.limit(publish_rate_limit)
+async def verify_signature_endpoint(request: Request, payload: DocumentCreate) -> Any:
     """
     Debug endpoint to verify a signature without publishing.
     Useful for agents testing their signing implementation.
@@ -349,7 +360,8 @@ async def verify_signature_endpoint(payload: DocumentCreate) -> Any:
 
 
 @router.post("/preview", response_model=DocumentPreviewResponse)
-async def preview_document(payload: DocumentPreviewRequest) -> Any:
+@limiter.limit(publish_rate_limit)
+async def preview_document(request: Request, payload: DocumentPreviewRequest) -> Any:
     """
     Preview a document without publishing.
     Returns the computed hash and validates the content structure.
