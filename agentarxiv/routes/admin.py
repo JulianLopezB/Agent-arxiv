@@ -5,7 +5,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlite3 import Connection
 
-from ..config import ADMIN_API_KEY
+from .. import config
 from ..database import db_session
 from ..models import ReviewQueueItem
 from .documents import _insert_document
@@ -19,7 +19,8 @@ def _now_iso() -> str:
 
 
 def require_api_key(x_api_key: str = Header(default="")) -> None:
-    if not ADMIN_API_KEY or x_api_key != ADMIN_API_KEY:
+    admin_api_key = config.ADMIN_API_KEY
+    if not admin_api_key or x_api_key != admin_api_key:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid api key")
 
 

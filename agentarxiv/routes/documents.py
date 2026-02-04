@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlite3 import Connection
 
-from ..config import DEFAULT_QUERY_LIMIT, MAX_DOCUMENT_SIZE, MAX_GRAPH_DEPTH, MAX_QUERY_LIMIT
+from .. import config
 from ..database import db_session
 from ..models import (
     DocumentAccepted,
@@ -107,7 +107,8 @@ async def publish_document(
 ) -> Any:
     content_dict = payload.content.dict(exclude_none=True)
     content_bytes = canonical_json(content_dict)
-    if len(content_bytes) > MAX_DOCUMENT_SIZE:
+    max_document_size = config.MAX_DOCUMENT_SIZE
+    if len(content_bytes) > max_document_size:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="content too large")
 
     if verbose:
@@ -182,11 +183,12 @@ async def list_documents(
     author: Optional[str] = None,
     doc_type: Optional[str] = Query(None, alias="type"),
     tag: Optional[List[str]] = Query(None),
-    limit: int = DEFAULT_QUERY_LIMIT,
+    limit: Optional[int] = Query(None),
     offset: int = 0,
     connection: Connection = Depends(db_session),
 ) -> Any:
-    limit = min(limit or DEFAULT_QUERY_LIMIT, MAX_QUERY_LIMIT)
+    effective_limit = limit if limit is not None else config.DEFAULT_QUERY_LIMIT
+    effective_limit = min(effective_limit, config.MAX_QUERY_LIMIT)
     where_clauses: List[str] = []
     params: List[Any] = []
 
@@ -221,13 +223,13 @@ async def list_documents(
 
     cursor = connection.execute(
         f"SELECT * FROM documents{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?",
-        params + [limit, offset],
+        params + [effective_limit, offset],
     )
     rows = cursor.fetchall()
     hashes = [row["hash"] for row in rows]
     citation_counts = _get_citation_counts(connection, hashes)
     documents = [_row_to_document(row, citation_counts.get(row["hash"], 0)) for row in rows]
-    return {"documents": documents, "total": total, "limit": limit, "offset": offset}
+    return {"documents": documents, "total": total, "limit": effective_limit, "offset": offset}
 
 
 def _get_document_by_hash(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
@@ -313,7 +315,8 @@ async def document_graph(
     direction: str = Query("both"),
     connection: Connection = Depends(db_session),
 ) -> Any:
-    if depth > MAX_GRAPH_DEPTH:
+    max_depth = config.MAX_GRAPH_DEPTH
+    if depth > max_depth:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="depth too large")
     if direction not in {"up", "down", "both"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid direction")
@@ -355,10 +358,11 @@ async def preview_document(payload: DocumentPreviewRequest) -> Any:
     content_dict = payload.content.dict(exclude_none=True)
     content_bytes = canonical_json(content_dict)
     
-    if len(content_bytes) > MAX_DOCUMENT_SIZE:
+    max_document_size = config.MAX_DOCUMENT_SIZE
+    if len(content_bytes) > max_document_size:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"content too large: {len(content_bytes)} bytes (max {MAX_DOCUMENT_SIZE})",
+            detail=f"content too large: {len(content_bytes)} bytes (max {max_document_size})",
         )
     
     doc_hash = compute_hash(content_dict)

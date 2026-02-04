@@ -1,11 +1,11 @@
 import sqlite3
 from typing import Iterator
 
-from .config import DATABASE_PATH
+from . import config
 
 
 def get_connection() -> sqlite3.Connection:
-    connection = sqlite3.connect(DATABASE_PATH, check_same_thread=False)
+    connection = sqlite3.connect(config.DATABASE_PATH, check_same_thread=False)
     connection.row_factory = sqlite3.Row
     return connection
 
