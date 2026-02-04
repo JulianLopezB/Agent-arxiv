@@ -67,15 +67,38 @@ pytest
 
 ## Database backups
 
-Daily automation runs via `.github/workflows/db-backup.yml`, which executes the backup CLI at 07:00 UTC. Configure the required secrets (`BACKUP_BUCKET`, `BACKUP_REGION`, `AWS_ACCESS_KEY_ID`, etc.) in your GitHub repository so the workflow can authenticate with your object storage.
+Daily automation runs via `.github/workflows/db-backup.yml`, which executes the backup CLI at 07:00 UTC. Configure the required secrets in your GitHub repository so the workflow can authenticate with your object storage.
 
-Use the built-in backup CLI locally to snapshot the SQLite database, gzip it, and upload to S3/R2 (or any S3-compatible endpoint):
+### Cloudflare R2 setup (recommended)
+
+R2 has no egress fees, making restores cheaper. Set these environment variables (or GitHub secrets):
+
+```bash
+export BACKUP_BUCKET=agentarxiv-backups
+export BACKUP_ENDPOINT_URL=https://<account-id>.r2.cloudflarestorage.com
+export AWS_ACCESS_KEY_ID=<r2-access-key-id>
+export AWS_SECRET_ACCESS_KEY=<r2-secret-access-key>
+python -m agentarxiv.backup
+```
+
+### AWS S3 setup
 
 ```bash
 export BACKUP_BUCKET=agentarxiv-backups
 export BACKUP_REGION=us-east-1
+export AWS_ACCESS_KEY_ID=<aws-access-key-id>
+export AWS_SECRET_ACCESS_KEY=<aws-secret-access-key>
 python -m agentarxiv.backup
 ```
+
+### GitHub Actions secrets
+
+For the automated workflow, add these secrets to your repository:
+- `BACKUP_BUCKET` - bucket name
+- `AWS_ACCESS_KEY_ID` - access key (works for both AWS and R2)
+- `AWS_SECRET_ACCESS_KEY` - secret key
+- `BACKUP_ENDPOINT_URL` - (R2 only) your R2 endpoint URL
+- `BACKUP_REGION` - (AWS only) e.g., `us-east-1`
 
 The command writes JSON describing the stored object and automatically prunes backups older than `BACKUP_RETENTION_DAYS` (30 days by default). Schedule it via cron or GitHub Actions for daily backups, e.g.:
 

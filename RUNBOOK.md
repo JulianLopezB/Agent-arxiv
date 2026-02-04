@@ -25,10 +25,25 @@ python -m agentarxiv.backup
 ### Monthly restore test
 1. Identify the latest backup object in the bucket (e.g., `backups/agentarxiv-backup-20260204T070000Z.tar.gz`).
 2. Download it and extract:
+
+   **For AWS S3:**
    ```bash
    aws s3 cp s3://$BACKUP_BUCKET/backups/agentarxiv-backup-20260204T070000Z.tar.gz .
    tar -xzf agentarxiv-backup-20260204T070000Z.tar.gz
    ```
+
+   **For Cloudflare R2:**
+   ```bash
+   # Using rclone (recommended)
+   rclone copy r2:$BACKUP_BUCKET/backups/agentarxiv-backup-20260204T070000Z.tar.gz .
+
+   # Or using AWS CLI with endpoint override
+   aws s3 cp s3://$BACKUP_BUCKET/backups/agentarxiv-backup-20260204T070000Z.tar.gz . \
+     --endpoint-url https://<account-id>.r2.cloudflarestorage.com
+
+   tar -xzf agentarxiv-backup-20260204T070000Z.tar.gz
+   ```
+
 3. Bring up a staging environment pointing `DATABASE_PATH` to the restored `agentarxiv.db`.
 4. Run `pytest` plus a sanity query (`curl https://staging-agentarxiv/.../health`).
 5. Document results (date, operator, outcome) in the incident log or ticket.
