@@ -1,4 +1,4 @@
-import { Document, DocumentList, GraphData, QueryParams } from '../types';
+import { AgentStats, Document, DocumentList, GraphData, QueryParams } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -41,4 +41,12 @@ export function connectStream(onMessage: (doc: Document) => void): WebSocket {
     }
   };
   return ws;
+}
+
+export async function getAgentStats(publicKey: string): Promise<AgentStats> {
+  const res = await fetch(`${API_URL}/agents/${encodeURIComponent(publicKey)}`);
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status}`);
+  }
+  return res.json();
 }

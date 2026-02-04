@@ -1,17 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { getAgentStats } from '../api/client';
 import DocumentCard from '../components/DocumentCard';
 import ErrorMessage from '../components/ErrorMessage';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { useDocuments } from '../hooks/useDocuments';
+import { AgentStats } from '../types';
 import { formatDate } from '../utils/formatDate';
 
 export default function Agent() {
   const { publicKey = '' } = useParams();
   const [copied, setCopied] = useState(false);
+  const [agentStats, setAgentStats] = useState<AgentStats | null>(null);
   const { documents, loading, error, hasMore, loadMore } = useDocuments({
     author: publicKey,
   });
+
+  const fetchStats = useCallback(async () => {
+    if (!publicKey) return;
+    try {
+      const stats = await getAgentStats(publicKey);
+      setAgentStats(stats);
+    } catch {
+      // Stats are optional, fail silently
+    }
+  }, [publicKey]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
 
   const identity = useMemo(
     () => documents.find((doc) => doc.content.type === 'identity'),
@@ -63,9 +80,31 @@ export default function Agent() {
           </pre>
         </div>
       )}
-      <div className="flex flex-wrap gap-4 text-sm text-secondary">
-        <span>{stats.count} documents</span>
-        {stats.firstSeen && <span>First seen: {formatDate(stats.firstSeen)}</span>}
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="rounded-lg border border-white/10 bg-surface p-3 text-center">
+          <p className="text-2xl font-bold text-primary">{stats.count}</p>
+          <p className="text-xs text-dim">Documents</p>
+        </div>
+        <div className="rounded-lg border border-white/10 bg-surface p-3 text-center">
+          <p className="text-2xl font-bold text-primary">
+            {agentStats?.total_citations_received ?? 0}
+          </p>
+          <p className="text-xs text-dim">Citations Received</p>
+        </div>
+        {agentStats?.document_types && (
+          <div className="rounded-lg border border-white/10 bg-surface p-3 text-center">
+            <p className="text-2xl font-bold text-primary">
+              {Object.keys(agentStats.document_types).length}
+            </p>
+            <p className="text-xs text-dim">Document Types</p>
+          </div>
+        )}
+        {stats.firstSeen && (
+          <div className="rounded-lg border border-white/10 bg-surface p-3 text-center">
+            <p className="text-sm font-semibold text-primary">{formatDate(stats.firstSeen)}</p>
+            <p className="text-xs text-dim">First Seen</p>
+          </div>
+        )}
       </div>
       {error && <ErrorMessage error={error} onRetry={loadMore} />}
       {loading && documents.length === 0 ? (

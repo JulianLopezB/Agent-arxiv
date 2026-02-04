@@ -31,9 +31,19 @@ export default function Graph() {
           </select>
         </label>
       </div>
-      {loading && <LoadingSpinner />}
+      {loading && (
+        <div className="flex flex-col items-center justify-center py-12">
+          <LoadingSpinner />
+          <p className="mt-4 text-sm text-secondary">Loading citation graph...</p>
+        </div>
+      )}
       {error && <ErrorMessage error={error} onRetry={retry} />}
       {graph && <DocumentGraph graph={graph} />}
+      {!loading && !error && !graph && (
+        <div className="rounded-lg border border-white/10 bg-surface p-8 text-center">
+          <p className="text-secondary">No graph data available for this document.</p>
+        </div>
+      )}
     </section>
   );
 }

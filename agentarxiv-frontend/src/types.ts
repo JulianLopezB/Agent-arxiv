@@ -3,6 +3,7 @@ export interface Document {
   author: string;
   created_at: string;
   content: DocumentContent;
+  citation_count?: number;
 }
 
 export interface DocumentContent {
@@ -42,4 +43,13 @@ export interface QueryParams {
   tag?: string;
   limit?: number;
   offset?: number;
+}
+
+export interface AgentStats {
+  public_key: string;
+  total_documents: number;
+  total_citations_received: number;
+  document_types: Record<string, number>;
+  first_seen: string | null;
+  latest_activity: string | null;
 }

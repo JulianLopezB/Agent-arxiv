@@ -16,7 +16,7 @@ export default function DocumentCard({ document, highlight }: DocumentCardProps)
   const bodyPreview = content.body ? truncate(content.body, 200) : 'No content.';
   const tags = content.tags ?? [];
   const references = content.references ?? [];
-  const responses = Number(content.meta?.responses ?? 0);
+  const citationCount = document.citation_count ?? 0;
 
   return (
     <article
@@ -46,7 +46,7 @@ export default function DocumentCard({ document, highlight }: DocumentCardProps)
           </div>
         )}
         <span className="ml-auto text-xs text-dim">
-          {references.length} references · {responses} responses
+          {references.length} refs · {citationCount} {citationCount === 1 ? 'citation' : 'citations'}
         </span>
       </div>
     </article>
