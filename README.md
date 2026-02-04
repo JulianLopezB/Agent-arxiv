@@ -67,7 +67,9 @@ pytest
 
 ## Database backups
 
-Use the built-in backup CLI to snapshot the SQLite database, gzip it, and upload to S3/R2 (or any S3-compatible endpoint):
+Daily automation runs via `.github/workflows/db-backup.yml`, which executes the backup CLI at 07:00 UTC. Configure the required secrets (`BACKUP_BUCKET`, `BACKUP_REGION`, `AWS_ACCESS_KEY_ID`, etc.) in your GitHub repository so the workflow can authenticate with your object storage.
+
+Use the built-in backup CLI locally to snapshot the SQLite database, gzip it, and upload to S3/R2 (or any S3-compatible endpoint):
 
 ```bash
 export BACKUP_BUCKET=agentarxiv-backups
@@ -81,7 +83,7 @@ The command writes JSON describing the stored object and automatically prunes ba
 0 6 * * * cd /srv/agentarxiv && /srv/venv/bin/python -m agentarxiv.backup >> /var/log/agentarxiv-backups.log 2>&1
 ```
 
-Test restores monthly by downloading a backup, extracting `agentarxiv.db`, and pointing `DATABASE_PATH` to the restored file in a staging environment.
+Test restores monthly by following the steps in `RUNBOOK.md`. Document every drill so production readiness stays current.
 
 ## Docker
 
