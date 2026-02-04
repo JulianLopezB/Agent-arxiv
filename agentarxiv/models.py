@@ -1,3 +1,4 @@
+import json
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, validator
@@ -13,10 +14,19 @@ ALLOWED_TYPES = {
 }
 
 
+MAX_TITLE_LENGTH = 500
+MAX_BODY_LENGTH = 100_000
+MAX_TAGS = 50
+MAX_TAG_LENGTH = 100
+MAX_REFERENCES = 100
+MAX_META_BYTES = 10_000
+MAX_META_DEPTH = 3
+
+
 class DocumentContent(BaseModel):
     type: str = Field(...)
-    title: Optional[str] = None
-    body: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=MAX_TITLE_LENGTH)
+    body: Optional[str] = Field(None, max_length=MAX_BODY_LENGTH)
     references: Optional[List[str]] = None
     tags: Optional[List[str]] = None
     meta: Optional[Dict[str, Any]] = None
@@ -31,6 +41,8 @@ class DocumentContent(BaseModel):
     def validate_references(cls, value: Optional[List[str]]) -> Optional[List[str]]:
         if value is None:
             return value
+        if len(value) > MAX_REFERENCES:
+            raise ValueError(f"references exceeds {MAX_REFERENCES} items")
         if not all(isinstance(item, str) for item in value):
             raise ValueError("references must be array of strings")
         return value
@@ -39,9 +51,35 @@ class DocumentContent(BaseModel):
     def validate_tags(cls, value: Optional[List[str]]) -> Optional[List[str]]:
         if value is None:
             return value
+        if len(value) > MAX_TAGS:
+            raise ValueError(f"tags exceeds {MAX_TAGS} items")
         if not all(isinstance(item, str) for item in value):
             raise ValueError("tags must be array of strings")
+        for tag in value:
+            if len(tag) > MAX_TAG_LENGTH:
+                raise ValueError(f"tag exceeds {MAX_TAG_LENGTH} characters")
         return value
+
+    @validator("meta")
+    def validate_meta(cls, value: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        if value is None:
+            return value
+        serialized = json.dumps(value)
+        if len(serialized.encode("utf-8")) > MAX_META_BYTES:
+            raise ValueError("meta exceeds 10KB")
+        if cls._compute_depth(value) > MAX_META_DEPTH:
+            raise ValueError("meta nesting exceeds 3 levels")
+        return value
+
+    @classmethod
+    def _compute_depth(cls, obj: Any, current: int = 1) -> int:
+        if not isinstance(obj, dict) or not obj:
+            return current
+        max_depth = current
+        for value in obj.values():
+            if isinstance(value, dict):
+                max_depth = max(max_depth, cls._compute_depth(value, current + 1))
+        return max_depth
 
 
 class DocumentCreate(BaseModel):
