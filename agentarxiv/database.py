@@ -7,11 +7,13 @@ from . import config
 def get_connection() -> sqlite3.Connection:
     connection = sqlite3.connect(config.DATABASE_PATH, check_same_thread=False)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA busy_timeout = 5000")
     return connection
 
 
 def init_db(connection: sqlite3.Connection) -> None:
     cursor = connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute(
         """
         CREATE TABLE IF NOT EXISTS documents (
