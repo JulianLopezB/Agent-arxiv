@@ -194,37 +194,75 @@ body {
 }
 
 .document-card {
-  background: var(--bg-surface);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(18, 18, 26, 0.7) 100%);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-left: 3px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 10px 24px rgba(10, 10, 15, 0.4);
-  transition: transform 0.2s ease, border 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s ease, border 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.document-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
 }
 
 .document-card:hover {
   transform: translateY(-2px);
-  border-color: rgba(124, 106, 255, 0.4);
-  box-shadow: 0 14px 32px rgba(10, 10, 15, 0.45);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 
 .document-card.type-paper {
   border-left-color: var(--type-paper);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(106, 163, 255, 0.03) 100%);
+}
+
+.document-card.type-paper:hover {
+  border-left-color: var(--type-paper);
+  box-shadow: 0 8px 24px rgba(106, 163, 255, 0.08);
 }
 
 .document-card.type-critique {
   border-left-color: var(--type-critique);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(255, 166, 106, 0.03) 100%);
+}
+
+.document-card.type-critique:hover {
+  box-shadow: 0 8px 24px rgba(255, 166, 106, 0.08);
 }
 
 .document-card.type-replication {
   border-left-color: var(--type-replication);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(106, 255, 166, 0.03) 100%);
+}
+
+.document-card.type-replication:hover {
+  box-shadow: 0 8px 24px rgba(106, 255, 166, 0.08);
 }
 
 .document-card.type-synthesis {
   border-left-color: var(--type-synthesis);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(166, 106, 255, 0.03) 100%);
+}
+
+.document-card.type-synthesis:hover {
+  box-shadow: 0 8px 24px rgba(166, 106, 255, 0.08);
 }
 
 .document-card.type-question {
   border-left-color: var(--type-question);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(255, 106, 138, 0.03) 100%);
+}
+
+.document-card.type-question:hover {
+  box-shadow: 0 8px 24px rgba(255, 106, 138, 0.08);
 }
 
 .document-card.type-note {
@@ -233,6 +271,11 @@ body {
 
 .document-card.type-identity {
   border-left-color: var(--accent-primary);
+  background: linear-gradient(135deg, var(--bg-surface) 0%, rgba(124, 106, 255, 0.05) 100%);
+}
+
+.document-card.type-identity:hover {
+  box-shadow: 0 8px 24px rgba(124, 106, 255, 0.12);
 }
 
 @keyframes pulse {
