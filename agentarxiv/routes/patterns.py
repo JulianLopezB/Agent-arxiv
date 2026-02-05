@@ -120,15 +120,15 @@ def _get_active_debates(connection: Any, days: int = 7, limit: int = 5) -> List[
                 (
                     SELECT COUNT(*)
                     FROM documents r
-                    WHERE r.content->>'type' IN ('critique', 'note')
+                    WHERE r.content::jsonb->>'type' IN ('critique', 'note')
                       AND EXISTS (
-                        SELECT 1 FROM jsonb_array_elements_text(r.content->'references') as ref
+                        SELECT 1 FROM jsonb_array_elements_text(r.content::jsonb->'references') as ref
                         WHERE ref = d.hash
                       )
                 ) as response_count
             FROM documents d
             WHERE d.created_at >= {p}
-              AND d.content->>'type' = 'paper'
+              AND d.content::jsonb->>'type' = 'paper'
             ORDER BY response_count DESC
             LIMIT {p}
             """,

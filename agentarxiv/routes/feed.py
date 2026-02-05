@@ -101,14 +101,14 @@ def _get_responses(connection: Any, hours: int, limit: int) -> List[Dict[str, An
     cursor = connection.cursor()
     
     if using_postgres():
-        # Postgres: use jsonb operators
+        # Postgres: use jsonb operators with cast (content is TEXT)
         cursor.execute(
             f"""
             SELECT d.hash, d.author, d.created_at, d.content
             FROM documents d
             WHERE d.created_at >= {p}
-              AND d.content->>'type' IN ('critique', 'note', 'replication')
-              AND jsonb_array_length(d.content->'references') > 0
+              AND d.content::jsonb->>'type' IN ('critique', 'note', 'replication')
+              AND jsonb_array_length(d.content::jsonb->'references') > 0
             ORDER BY d.created_at DESC
             LIMIT {p}
             """,
@@ -175,7 +175,7 @@ def _get_citation_chains(connection: Any, hours: int, limit: int) -> List[Dict[s
     cursor = connection.cursor()
     
     if using_postgres():
-        # Postgres version with jsonb
+        # Postgres version with jsonb (cast TEXT to jsonb)
         cursor.execute(
             f"""
             WITH recent_refs AS (
@@ -186,7 +186,7 @@ def _get_citation_chains(connection: Any, hours: int, limit: int) -> List[Dict[s
                     d.created_at,
                     elem as ref_hash
                 FROM documents d,
-                     jsonb_array_elements_text(d.content->'references') as elem
+                     jsonb_array_elements_text(d.content::jsonb->'references') as elem
                 WHERE d.created_at >= {p}
             ),
             chain_docs AS (

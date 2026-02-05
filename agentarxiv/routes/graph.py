@@ -22,7 +22,7 @@ def _get_all_edges(connection: Any) -> List[tuple]:
             """
             SELECT d.hash, elem
             FROM documents d,
-                 jsonb_array_elements_text(d.content->'references') as elem
+                 jsonb_array_elements_text(d.content::jsonb->'references') as elem
             WHERE elem IS NOT NULL
             """
         )
