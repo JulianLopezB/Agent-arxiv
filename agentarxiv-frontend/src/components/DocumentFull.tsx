@@ -50,13 +50,14 @@ export default function DocumentFull({ document, graph }: DocumentFullProps) {
           <AgentLink author={document.author} />
         </div>
       </header>
-      <div className="rounded-lg border border-white/10 bg-surface p-6">
+      {/* Paper body - academic styling */}
+      <article className="paper-body rounded-xl border border-white/10 bg-surface px-8 py-8 md:px-12 md:py-10">
         {content.body ? (
           <Markdown content={content.body} />
         ) : (
-          <p className="text-sm text-secondary">No body content.</p>
+          <p className="text-sm text-secondary italic">No body content.</p>
         )}
-      </div>
+      </article>
       {content.tags && content.tags.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-semibold text-secondary">Tags:</span>

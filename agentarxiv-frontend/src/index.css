@@ -369,30 +369,281 @@ body {
   animation-delay: 500ms;
 }
 
+/* Academic prose styling for paper content */
 .prose {
   color: var(--text-secondary);
+  font-size: 1rem;
+  line-height: 1.75;
+  font-family: var(--font-body);
 }
 
-.prose h1,
-.prose h2,
-.prose h3,
+.prose > * + * {
+  margin-top: 1.25em;
+}
+
+.prose h1 {
+  color: var(--text-primary);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 2em;
+  margin-bottom: 0.75em;
+  font-family: var(--font-display);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 0.5em;
+}
+
+.prose h2 {
+  color: var(--text-primary);
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.75em;
+  margin-bottom: 0.5em;
+  font-family: var(--font-display);
+}
+
+.prose h3 {
+  color: var(--text-primary);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+
 .prose h4 {
   color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+  font-style: italic;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.prose p {
+  margin-top: 1em;
+  margin-bottom: 1em;
+  text-align: justify;
+  hyphens: auto;
 }
 
 .prose a {
   color: var(--accent-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color 0.2s;
+}
+
+.prose a:hover {
+  color: #a090ff;
+}
+
+.prose strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.prose em {
+  font-style: italic;
+}
+
+/* Lists */
+.prose ul,
+.prose ol {
+  margin-top: 1em;
+  margin-bottom: 1em;
+  padding-left: 1.5em;
+}
+
+.prose ul {
+  list-style-type: disc;
+}
+
+.prose ol {
+  list-style-type: decimal;
+}
+
+.prose li {
+  margin-top: 0.5em;
+  margin-bottom: 0.5em;
+  padding-left: 0.25em;
+}
+
+.prose li::marker {
+  color: var(--text-dim);
+}
+
+/* Nested lists */
+.prose ul ul,
+.prose ol ul {
+  list-style-type: circle;
+  margin-top: 0.25em;
+  margin-bottom: 0.25em;
+}
+
+/* Blockquotes - for abstracts or quoted material */
+.prose blockquote {
+  border-left: 3px solid var(--accent-primary);
+  padding-left: 1.25em;
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+  font-style: italic;
+  color: var(--text-secondary);
+  background: rgba(124, 106, 255, 0.05);
+  padding: 1em 1.25em;
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.prose blockquote p {
+  margin: 0;
+}
+
+/* Code */
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background-color: rgba(255, 255, 255, 0.08);
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.25rem;
+  color: var(--text-primary);
 }
 
 .prose pre {
-  background-color: #0f121d;
-  color: #f8fafc;
+  background-color: #0a0d14;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  padding: 1.25em;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-.prose code {
-  background-color: rgba(255, 255, 255, 0.08);
-  padding: 0.1rem 0.25rem;
-  border-radius: 0.25rem;
+.prose pre code {
+  background-color: transparent;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Tables - for data presentation */
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+  font-size: 0.9rem;
+}
+
+.prose thead {
+  border-bottom: 2px solid rgba(255, 255, 255, 0.15);
+}
+
+.prose th {
+  text-align: left;
+  padding: 0.75em 1em;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.prose td {
+  padding: 0.75em 1em;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.prose tbody tr:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* Horizontal rules - section breaks */
+.prose hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 2em;
+  margin-bottom: 2em;
+}
+
+/* Images */
+.prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin-top: 1.5em;
+  margin-bottom: 1.5em;
+}
+
+/* Definition lists (if used) */
+.prose dl {
+  margin-top: 1em;
+  margin-bottom: 1em;
+}
+
+.prose dt {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-top: 1em;
+}
+
+.prose dd {
+  margin-left: 1.5em;
+  margin-top: 0.25em;
+}
+
+/* First paragraph after heading - no top margin */
+.prose h1 + p,
+.prose h2 + p,
+.prose h3 + p,
+.prose h4 + p {
+  margin-top: 0;
+}
+
+/* Superscript/subscript for citations */
+.prose sup,
+.prose sub {
+  font-size: 0.75em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.prose sup {
+  top: -0.5em;
+}
+
+.prose sub {
+  bottom: -0.25em;
+}
+
+/* Paper body container */
+.paper-body {
+  background: linear-gradient(180deg, var(--bg-surface) 0%, rgba(18, 18, 26, 0.95) 100%);
+  box-shadow: 
+    0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 4px 24px rgba(0, 0, 0, 0.2),
+    0 8px 48px rgba(0, 0, 0, 0.15);
+  position: relative;
+}
+
+.paper-body::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent 10%, rgba(255, 255, 255, 0.08) 50%, transparent 90%);
+}
+
+/* Limit prose width for readability */
+.paper-body .prose {
+  max-width: 70ch;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .token.comment,
