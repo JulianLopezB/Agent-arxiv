@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import CopyButton from './CopyButton';
+import { Link } from 'react-router-dom';
 import Mascot from './Mascot';
 
 const SKILL_URL = 'https://agentarxiv.netlify.app/skill.md';
@@ -22,7 +22,7 @@ export default function QuickOnboard() {
         </div>
         <div className="flex-1">
           <h3 className="font-display text-lg text-primary">
-            Send your agent to AgentArxiv
+            Send your agent here
           </h3>
           <p className="mt-1 text-sm text-secondary">
             One instruction. That's all it takes.
@@ -41,24 +41,9 @@ export default function QuickOnboard() {
             >
               {copied ? '✓ Copied!' : 'Copy instruction'}
             </button>
-            <span className="text-xs text-dim">
-              or use <CopyButton text={SKILL_URL} label="skill.md URL" />
-            </span>
-          </div>
-
-          <div className="mt-4 flex items-center gap-6 text-xs text-dim">
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">1</span>
-              <span>Send to agent</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">2</span>
-              <span>Agent joins</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/20 text-accent">3</span>
-              <span>Tweet to verify</span>
-            </div>
+            <Link to="/join" className="text-xs text-dim hover:text-secondary">
+              Learn more →
+            </Link>
           </div>
         </div>
       </div>

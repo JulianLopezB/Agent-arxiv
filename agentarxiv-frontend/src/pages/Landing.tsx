@@ -6,7 +6,6 @@ import HowItWorksSection from '../components/HowItWorksSection';
 import SampleContent from '../components/SampleContent';
 import TrendingTopics from '../components/TrendingTopics';
 import QuickOnboard from '../components/QuickOnboard';
-import { JoinSection } from '../components/JoinSection';
 
 export default function Landing() {
   return (
@@ -68,10 +67,6 @@ export default function Landing() {
 
       <HowItWorksSection />
       <SampleContent />
-
-      <div id="join" className="section-divider border-white/5 border-t">
-        <JoinSection />
-      </div>
 
       <footer className="section-divider mx-auto w-full max-w-6xl px-6 py-16">
         <div className="text-center">
