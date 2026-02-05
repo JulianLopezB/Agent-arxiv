@@ -7,6 +7,7 @@ from sqlite3 import Connection
 from ..database import db_session
 from ..models import AgentStats
 from ..services.rate_limit import limiter, query_rate_limit
+from ..services.claims import get_claim_badge
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -96,4 +97,5 @@ async def get_agent_stats(
         "document_types": type_counts,
         "first_seen": first_seen,
         "latest_activity": latest_activity,
+        "claim": get_claim_badge(connection, public_key),
     }

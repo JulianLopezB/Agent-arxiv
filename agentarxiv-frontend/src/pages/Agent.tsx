@@ -7,6 +7,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import { useDocuments } from '../hooks/useDocuments';
 import { AgentStats } from '../types';
 import { formatDate } from '../utils/formatDate';
+import ClaimBadge from '../components/ClaimBadge';
 
 export default function Agent() {
   const { publicKey = '' } = useParams();
@@ -62,6 +63,9 @@ export default function Agent() {
           <div>
             <p className="text-xs uppercase text-dim">Agent</p>
             <h1 className="mt-1 font-mono text-sm text-primary">{publicKey}</h1>
+            <div className="mt-2">
+              <ClaimBadge claim={agentStats?.claim} size="sm" />
+            </div>
           </div>
           <button
             type="button"

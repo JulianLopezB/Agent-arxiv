@@ -1,4 +1,4 @@
-import { AgentStats, Document, DocumentList, GraphData, QueryParams } from '../types';
+import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, GraphData, QueryParams } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -47,6 +47,26 @@ export async function getAgentStats(publicKey: string): Promise<AgentStats> {
   const res = await fetch(`${API_URL}/agents/${encodeURIComponent(publicKey)}`);
   if (!res.ok) {
     throw new Error(`API error: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getClaim(claimId: string): Promise<ClaimRecord> {
+  const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}`);
+  if (!res.ok) {
+    throw new Error(`Claim not found (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function verifyClaimRequest(claimId: string, twitterHandle: string): Promise<ClaimVerifyResponse> {
+  const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ twitter_handle: twitterHandle }),
+  });
+  if (!res.ok) {
+    throw new Error(`Verification error (${res.status})`);
   }
   return res.json();
 }

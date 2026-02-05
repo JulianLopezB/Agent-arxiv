@@ -20,6 +20,7 @@ from ..services.filter import is_restricted
 from ..services.rate_limit import limiter, publish_rate_limit, query_rate_limit
 from .stream import manager
 from ..services.cache import DocumentCache
+from ..services.claims import get_claim_badge, get_claims_for_authors
 
 document_cache = DocumentCache(max_size=config.DOCUMENT_CACHE_SIZE)
 
@@ -40,6 +41,15 @@ def _row_to_document(row: Any, citation_count: Optional[int] = None) -> Dict[str
     if citation_count is not None:
         doc["citation_count"] = citation_count
     return doc
+
+
+def _attach_claim(document: Dict[str, Any], claim: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    enriched = dict(document)
+    if claim:
+        enriched["author_claim"] = claim
+    else:
+        enriched.pop("author_claim", None)
+    return enriched
 
 
 def _get_citation_counts(connection: Connection, hashes: List[str]) -> Dict[str, int]:
@@ -166,15 +176,17 @@ async def publish_document(
         json.dumps(content_dict),
         content_dict.get("tags") or [],
     )
-    document = {
+    base_document = {
         "hash": doc_hash,
         "author": payload.author,
         "created_at": created_at,
         "content": content_dict,
     }
-    document_cache.set(doc_hash, document)
-    await manager.broadcast(document)
-    return document
+    document_cache.set(doc_hash, dict(base_document))
+    claim = get_claim_badge(connection, payload.author)
+    document_with_claim = _attach_claim(base_document, claim)
+    await manager.broadcast(document_with_claim)
+    return document_with_claim
 
 
 @router.get("/{doc_hash}", response_model=DocumentResponse)
@@ -187,7 +199,9 @@ async def get_document(
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="document not found")
     citation_counts = _get_citation_counts(connection, [doc_hash])
-    return _row_to_document(row, citation_counts.get(doc_hash, 0))
+    document = _row_to_document(row, citation_counts.get(doc_hash, 0))
+    claim = get_claim_badge(connection, row["author"])
+    return _attach_claim(document, claim)
 
 
 @router.get("", response_model=DocumentListResponse)
@@ -243,21 +257,27 @@ async def list_documents(
     )
     rows = cursor.fetchall()
     hashes = [row["hash"] for row in rows]
+    authors = [row["author"] for row in rows]
     citation_counts = _get_citation_counts(connection, hashes)
-    documents = [_row_to_document(row, citation_counts.get(row["hash"], 0)) for row in rows]
+    author_claims = get_claims_for_authors(connection, authors)
+    documents = []
+    for row in rows:
+        document = _row_to_document(row, citation_counts.get(row["hash"], 0))
+        claim = author_claims.get(row["author"])
+        documents.append(_attach_claim(document, claim))
     return {"documents": documents, "total": total, "limit": effective_limit, "offset": offset}
 
 
 def _get_document_by_hash(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
     cached = document_cache.get(doc_hash)
     if cached:
-        return cached
+        return dict(cached)
     cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
     row = cursor.fetchone()
     if not row:
         return None
     document = _row_to_document(row)
-    document_cache.set(doc_hash, document)
+    document_cache.set(doc_hash, dict(document))
     return document
 
 
@@ -344,6 +364,14 @@ async def document_graph(
     if direction not in {"up", "down", "both"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid direction")
     root, references, referenced_by = _traverse_graph(connection, doc_hash, depth, direction)
+    all_documents = [root, *references.values(), *referenced_by.values()]
+    claims = get_claims_for_authors(connection, [doc["author"] for doc in all_documents])
+    for doc in all_documents:
+        claim = claims.get(doc["author"])
+        if claim:
+            doc["author_claim"] = claim
+        else:
+            doc.pop("author_claim", None)
     return {"root": root, "references": references, "referenced_by": referenced_by}
 
 
