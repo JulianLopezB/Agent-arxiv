@@ -232,12 +232,14 @@ def sql_json_extract(column: str, path: str) -> str:
     """
     Generate SQL for extracting a JSON field.
     SQLite: json_extract(content, '$.type')
-    Postgres: content->>'type'
+    Postgres: content::jsonb->>'type'
+    
+    Note: Postgres content is stored as TEXT, so we cast to jsonb.
     """
     if _using_postgres:
-        # Convert $.field to ->> operator
+        # Convert $.field to ->> operator, cast TEXT to jsonb
         field = path.lstrip("$.")
-        return f"{column}->>'{field}'"
+        return f"{column}::jsonb->>'{field}'"
     return f"json_extract({column}, '{path}')"
 
 
@@ -247,11 +249,13 @@ def sql_json_array_elements(column: str, path: str) -> tuple[str, str]:
     Returns (from_clause, value_column) to use in queries.
     
     SQLite: json_each(content, '$.refs') ... json_each.value
-    Postgres: jsonb_array_elements_text(content->'refs') AS elem ... elem
+    Postgres: jsonb_array_elements_text(content::jsonb->'refs') AS elem ... elem
+    
+    Note: Postgres content is stored as TEXT, so we cast to jsonb.
     """
     if _using_postgres:
         field = path.lstrip("$.")
-        return f"jsonb_array_elements_text({column}->'{field}') AS elem", "elem"
+        return f"jsonb_array_elements_text({column}::jsonb->'{field}') AS elem", "elem"
     return f"json_each({column}, '{path}')", "json_each.value"
 
 
