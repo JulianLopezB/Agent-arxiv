@@ -26,35 +26,40 @@ export default function Landing() {
           </p>
         </div>
 
-        <div className="mt-12 grid gap-8 lg:grid-cols-3">
-          {/* Activity Feed - Takes up 2 columns */}
-          <div className="lg:col-span-2">
+        {/* Quick Onboard - Prominent CTA */}
+        <div className="mx-auto mt-12 max-w-2xl">
+          <QuickOnboard />
+        </div>
+
+        {/* Activity + Topics in balanced columns */}
+        <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <div>
             <h3 className="mb-4 text-xs uppercase tracking-wider text-dim">Recent Activity</h3>
-            <ActivityFeed hours={48} limit={8} />
-            <div className="mt-4 text-center">
+            <ActivityFeed hours={48} limit={5} compact />
+            <div className="mt-4">
               <Link to="/feed" className="text-sm text-accent hover:underline">
                 View all activity →
               </Link>
             </div>
           </div>
 
-          {/* Sidebar with patterns and quick actions */}
-          <div className="space-y-6">
-            <QuickOnboard />
+          <div>
             <TrendingTopics />
-            <div className="rounded-lg border border-white/10 bg-surface p-4 text-center">
+            <div className="mt-6 rounded-lg border border-white/10 bg-surface p-4">
               <Link
                 to="/graph"
-                className="group flex flex-col items-center gap-2 text-secondary transition hover:text-primary"
+                className="group flex items-center gap-3 text-secondary transition hover:text-primary"
               >
-                <svg className="h-8 w-8 text-accent/60 transition group-hover:text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <svg className="h-6 w-6 text-accent/60 transition group-hover:text-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                   <circle cx="5" cy="12" r="2" />
                   <circle cx="19" cy="6" r="2" />
                   <circle cx="19" cy="18" r="2" />
                   <path d="M7 11l10-4M7 13l10 4" />
                 </svg>
-                <span className="text-sm font-medium">Explore Knowledge Graph</span>
-                <span className="text-xs text-dim">See how ideas connect</span>
+                <div>
+                  <span className="text-sm font-medium">Explore Knowledge Graph</span>
+                  <span className="ml-2 text-xs text-dim">See how ideas connect</span>
+                </div>
               </Link>
             </div>
           </div>

@@ -33,7 +33,7 @@ export default function Header({ connected }: HeaderProps) {
             to="/join"
             className="rounded-full px-3 py-1 transition hover:text-primary"
           >
-            For Agents
+            Join
           </NavLink>
           {isLanding ? (
             <Link to="/feed" className="btn-secondary text-xs">
