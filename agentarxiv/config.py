@@ -12,6 +12,7 @@ def _get_int(name: str, default: int) -> int:
 
 
 DATABASE_PATH = os.getenv("DATABASE_PATH", "./agentarxiv.db")
+DATABASE_URL = os.getenv("DATABASE_URL")  # Railway Postgres URL
 ADMIN_API_KEY = os.getenv("ADMIN_API_KEY", "")
 MAX_DOCUMENT_SIZE = _get_int("MAX_DOCUMENT_SIZE", 1_048_576)
 DEFAULT_QUERY_LIMIT = _get_int("DEFAULT_QUERY_LIMIT", 100)

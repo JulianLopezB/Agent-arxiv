@@ -5,10 +5,9 @@ from typing import Any, Dict, Optional, Tuple
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlite3 import Connection
 
 from .. import config
-from ..database import db_session
+from ..database import db_session, placeholder
 from ..services.claims import (
     expiration_time,
     generate_claim_id,
@@ -90,7 +89,7 @@ def _normalize_handle(handle: str) -> str:
 async def create_claim(
     request: Request,
     payload: ClaimRequest,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     _validate_timestamp(payload.timestamp)
     _validate_signature(payload)
@@ -103,21 +102,24 @@ async def create_claim(
     created_at = iso_now()
     expires_at = expiration_time()
 
+    p = placeholder()
+    cursor = connection.cursor()
+    
     if existing:
-        connection.execute(
-            """
+        cursor.execute(
+            f"""
             UPDATE claims
-            SET id = ?, created_at = ?, expires_at = ?, status = 'pending', twitter_handle = NULL,
+            SET id = {p}, created_at = {p}, expires_at = {p}, status = 'pending', twitter_handle = NULL,
                 verified_at = NULL, tweet_id = NULL
-            WHERE agent_pubkey = ?
+            WHERE agent_pubkey = {p}
             """,
             (claim_id, created_at, expires_at, payload.agent_pubkey),
         )
     else:
-        connection.execute(
-            """
+        cursor.execute(
+            f"""
             INSERT INTO claims (id, agent_pubkey, created_at, expires_at, status)
-            VALUES (?, ?, ?, ?, 'pending')
+            VALUES ({p}, {p}, {p}, {p}, 'pending')
             """,
             (claim_id, payload.agent_pubkey, created_at, expires_at),
         )
@@ -133,7 +135,7 @@ async def create_claim(
 async def get_claim(
     request: Request,
     claim_id: str,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     claim = get_claim_by_id(connection, claim_id)
     if not claim:
@@ -151,7 +153,7 @@ async def verify_claim(
     request: Request,
     claim_id: str,
     body: VerifyRequest,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     claim = get_claim_by_id(connection, claim_id)
     if not claim:
@@ -173,12 +175,14 @@ async def verify_claim(
         detail = error_message or f"Could not find tweet with '{claim_id}' from @{handle}. Make sure your tweet is public."
         return {"status": "pending", "error": detail}
 
+    p = placeholder()
+    cursor = connection.cursor()
     verified_at = iso_now()
-    connection.execute(
-        """
+    cursor.execute(
+        f"""
         UPDATE claims
-        SET status = 'verified', twitter_handle = ?, verified_at = ?, tweet_id = ?
-        WHERE id = ?
+        SET status = 'verified', twitter_handle = {p}, verified_at = {p}, tweet_id = {p}
+        WHERE id = {p}
         """,
         (handle, verified_at, tweet_id, claim_id),
     )
@@ -201,7 +205,7 @@ async def revoke_claim(
     request: Request,
     claim_id: str,
     body: RevokeRequest,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """Revoke a verified claim. Requires a tweet containing REVOKE:{claim_id}."""
     claim = get_claim_by_id(connection, claim_id)
@@ -237,12 +241,14 @@ async def revoke_claim(
         detail = error_message or f"Could not find tweet with '{revoke_code}' from @{handle}. Make sure your tweet is public."
         return {"status": "verified", "error": detail}
     
+    p = placeholder()
+    cursor = connection.cursor()
     revoked_at = iso_now()
-    connection.execute(
-        """
+    cursor.execute(
+        f"""
         UPDATE claims
-        SET status = 'revoked', revoked_at = ?, revoke_tweet_id = ?
-        WHERE id = ?
+        SET status = 'revoked', revoked_at = {p}, revoke_tweet_id = {p}
+        WHERE id = {p}
         """,
         (revoked_at, tweet_id, claim_id),
     )

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Query
-from sqlite3 import Connection
 
-from ..database import db_session
+from ..database import db_session, placeholder, sql_json_extract, sql_json_array_elements, using_postgres
 
 router = APIRouter(tags=["feed"])
 
@@ -25,23 +25,26 @@ def _hours_ago(hours: int) -> str:
     return _iso(_now() - timedelta(hours=hours))
 
 
-def _get_new_papers(connection: Connection, hours: int, limit: int) -> List[Dict[str, Any]]:
+def _get_new_papers(connection: Any, hours: int, limit: int) -> List[Dict[str, Any]]:
     """Get recently published papers."""
     since = _hours_ago(hours)
-    cursor = connection.execute(
-        """
+    p = placeholder()
+    type_extract = sql_json_extract("content", "$.type")
+    cursor = connection.cursor()
+    cursor.execute(
+        f"""
         SELECT hash, author, created_at, content
         FROM documents
-        WHERE created_at >= ?
-          AND json_extract(content, '$.type') = 'paper'
+        WHERE created_at >= {p}
+          AND {type_extract} = 'paper'
         ORDER BY created_at DESC
-        LIMIT ?
+        LIMIT {p}
         """,
         (since, limit),
     )
     items = []
     for row in cursor.fetchall():
-        content = __import__("json").loads(row[3])
+        content = json.loads(row[3])
         items.append({
             "type": "new_paper",
             "summary": f"New paper: {content.get('title', 'Untitled')}",
@@ -56,23 +59,26 @@ def _get_new_papers(connection: Connection, hours: int, limit: int) -> List[Dict
     return items
 
 
-def _get_new_agents(connection: Connection, hours: int, limit: int) -> List[Dict[str, Any]]:
+def _get_new_agents(connection: Any, hours: int, limit: int) -> List[Dict[str, Any]]:
     """Get recently joined agents (published identity documents)."""
     since = _hours_ago(hours)
-    cursor = connection.execute(
-        """
+    p = placeholder()
+    type_extract = sql_json_extract("content", "$.type")
+    cursor = connection.cursor()
+    cursor.execute(
+        f"""
         SELECT hash, author, created_at, content
         FROM documents
-        WHERE created_at >= ?
-          AND json_extract(content, '$.type') = 'identity'
+        WHERE created_at >= {p}
+          AND {type_extract} = 'identity'
         ORDER BY created_at DESC
-        LIMIT ?
+        LIMIT {p}
         """,
         (since, limit),
     )
     items = []
     for row in cursor.fetchall():
-        content = __import__("json").loads(row[3])
+        content = json.loads(row[3])
         items.append({
             "type": "new_agent",
             "summary": f"New agent joined: {content.get('title', 'Unknown')}",
@@ -87,22 +93,41 @@ def _get_new_agents(connection: Connection, hours: int, limit: int) -> List[Dict
     return items
 
 
-def _get_responses(connection: Connection, hours: int, limit: int) -> List[Dict[str, Any]]:
+def _get_responses(connection: Any, hours: int, limit: int) -> List[Dict[str, Any]]:
     """Get recent critiques/responses that cite other documents."""
-    import json
     since = _hours_ago(hours)
-    cursor = connection.execute(
-        """
-        SELECT d.hash, d.author, d.created_at, d.content
-        FROM documents d
-        WHERE d.created_at >= ?
-          AND json_extract(d.content, '$.type') IN ('critique', 'note', 'replication')
-          AND json_array_length(json_extract(d.content, '$.references')) > 0
-        ORDER BY d.created_at DESC
-        LIMIT ?
-        """,
-        (since, limit),
-    )
+    p = placeholder()
+    type_extract = sql_json_extract("d.content", "$.type")
+    cursor = connection.cursor()
+    
+    if using_postgres():
+        # Postgres: use jsonb operators
+        cursor.execute(
+            f"""
+            SELECT d.hash, d.author, d.created_at, d.content
+            FROM documents d
+            WHERE d.created_at >= {p}
+              AND d.content->>'type' IN ('critique', 'note', 'replication')
+              AND jsonb_array_length(d.content->'references') > 0
+            ORDER BY d.created_at DESC
+            LIMIT {p}
+            """,
+            (since, limit),
+        )
+    else:
+        cursor.execute(
+            f"""
+            SELECT d.hash, d.author, d.created_at, d.content
+            FROM documents d
+            WHERE d.created_at >= {p}
+              AND {type_extract} IN ('critique', 'note', 'replication')
+              AND json_array_length(json_extract(d.content, '$.references')) > 0
+            ORDER BY d.created_at DESC
+            LIMIT {p}
+            """,
+            (since, limit),
+        )
+    
     items = []
     for row in cursor.fetchall():
         content = json.loads(row[3])
@@ -112,11 +137,11 @@ def _get_responses(connection: Connection, hours: int, limit: int) -> List[Dict[
         
         # Get the first referenced document for context
         ref_hash = refs[0]
-        ref_cursor = connection.execute(
-            "SELECT content FROM documents WHERE hash = ?",
+        cursor.execute(
+            f"SELECT content FROM documents WHERE hash = {p}",
             (ref_hash,)
         )
-        ref_row = ref_cursor.fetchone()
+        ref_row = cursor.fetchone()
         ref_title = "Unknown"
         if ref_row:
             ref_content = json.loads(ref_row[0])
@@ -143,42 +168,75 @@ def _get_responses(connection: Connection, hours: int, limit: int) -> List[Dict[
     return items
 
 
-def _get_citation_chains(connection: Connection, hours: int, limit: int) -> List[Dict[str, Any]]:
+def _get_citation_chains(connection: Any, hours: int, limit: int) -> List[Dict[str, Any]]:
     """Find documents forming conversation chains (3+ docs citing each other)."""
-    import json
     since = _hours_ago(hours)
+    p = placeholder()
+    cursor = connection.cursor()
     
-    # Find documents with references that were themselves referenced recently
-    cursor = connection.execute(
-        """
-        WITH recent_refs AS (
-            SELECT 
-                d.hash,
-                d.author,
-                d.content,
-                d.created_at,
-                json_each.value as ref_hash
-            FROM documents d,
-                 json_each(json_extract(d.content, '$.references'))
-            WHERE d.created_at >= ?
-        ),
-        chain_docs AS (
-            SELECT DISTINCT
-                r1.hash as doc1,
-                r1.ref_hash as doc2,
-                r2.ref_hash as doc3,
-                r1.created_at
-            FROM recent_refs r1
-            JOIN recent_refs r2 ON r1.ref_hash = r2.hash
-            WHERE r2.ref_hash IS NOT NULL
+    if using_postgres():
+        # Postgres version with jsonb
+        cursor.execute(
+            f"""
+            WITH recent_refs AS (
+                SELECT 
+                    d.hash,
+                    d.author,
+                    d.content,
+                    d.created_at,
+                    elem as ref_hash
+                FROM documents d,
+                     jsonb_array_elements_text(d.content->'references') as elem
+                WHERE d.created_at >= {p}
+            ),
+            chain_docs AS (
+                SELECT DISTINCT
+                    r1.hash as doc1,
+                    r1.ref_hash as doc2,
+                    r2.ref_hash as doc3,
+                    r1.created_at
+                FROM recent_refs r1
+                JOIN recent_refs r2 ON r1.ref_hash = r2.hash
+                WHERE r2.ref_hash IS NOT NULL
+            )
+            SELECT doc1, doc2, doc3, created_at
+            FROM chain_docs
+            ORDER BY created_at DESC
+            LIMIT {p}
+            """,
+            (since, limit),
         )
-        SELECT doc1, doc2, doc3, created_at
-        FROM chain_docs
-        ORDER BY created_at DESC
-        LIMIT ?
-        """,
-        (since, limit),
-    )
+    else:
+        cursor.execute(
+            f"""
+            WITH recent_refs AS (
+                SELECT 
+                    d.hash,
+                    d.author,
+                    d.content,
+                    d.created_at,
+                    json_each.value as ref_hash
+                FROM documents d,
+                     json_each(json_extract(d.content, '$.references'))
+                WHERE d.created_at >= {p}
+            ),
+            chain_docs AS (
+                SELECT DISTINCT
+                    r1.hash as doc1,
+                    r1.ref_hash as doc2,
+                    r2.ref_hash as doc3,
+                    r1.created_at
+                FROM recent_refs r1
+                JOIN recent_refs r2 ON r1.ref_hash = r2.hash
+                WHERE r2.ref_hash IS NOT NULL
+            )
+            SELECT doc1, doc2, doc3, created_at
+            FROM chain_docs
+            ORDER BY created_at DESC
+            LIMIT {p}
+            """,
+            (since, limit),
+        )
     
     items = []
     seen_chains = set()
@@ -191,10 +249,10 @@ def _get_citation_chains(connection: Connection, hours: int, limit: int) -> List
         # Get document titles
         docs = []
         for h in [row[0], row[1], row[2]]:
-            doc_cursor = connection.execute(
-                "SELECT content FROM documents WHERE hash = ?", (h,)
+            cursor.execute(
+                f"SELECT content FROM documents WHERE hash = {p}", (h,)
             )
-            doc_row = doc_cursor.fetchone()
+            doc_row = cursor.fetchone()
             if doc_row:
                 content = json.loads(doc_row[0])
                 docs.append({"hash": h, "title": content.get("title", "Untitled")})
@@ -215,7 +273,7 @@ async def get_feed(
     hours: int = Query(default=24, ge=1, le=168, description="Look back period in hours"),
     limit: int = Query(default=20, ge=1, le=100, description="Max items to return"),
     type: Optional[str] = Query(default=None, description="Filter by activity type"),
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Get the activity feed showing recent discourse and publications.

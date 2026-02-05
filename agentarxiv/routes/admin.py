@@ -5,10 +5,9 @@ from typing import Any, Dict
 import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlite3 import Connection
 
 from .. import config
-from ..database import db_session
+from ..database import db_session, placeholder, using_postgres
 from ..models import ReviewQueueItem
 from .documents import _insert_document
 from .stream import manager
@@ -29,7 +28,10 @@ def require_api_key(x_api_key: str = Header(default="")) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="invalid api key")
 
 
-def _row_to_review(row: Any) -> Dict[str, Any]:
+def _row_to_review(row: Any, description: Any = None) -> Dict[str, Any]:
+    if using_postgres() and description:
+        cols = [col[0] for col in description]
+        row = dict(zip(cols, row))
     return {
         "id": row["id"],
         "hash": row["hash"],
@@ -48,13 +50,15 @@ def _row_to_review(row: Any) -> Dict[str, Any]:
 @limiter.limit(admin_rate_limit, key_func=admin_identifier)
 async def list_pending(
     request: Request,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
     _: None = Depends(require_api_key),
 ) -> Any:
-    cursor = connection.execute(
+    cursor = connection.cursor()
+    cursor.execute(
         "SELECT * FROM review_queue WHERE status = 'pending' ORDER BY submitted_at ASC"
     )
-    return [_row_to_review(row) for row in cursor.fetchall()]
+    rows = cursor.fetchall()
+    return [_row_to_review(row, cursor.description) for row in rows]
 
 
 @router.post("/review/{review_id}/approve")
@@ -62,46 +66,55 @@ async def list_pending(
 async def approve_review(
     request: Request,
     review_id: int,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
     _: None = Depends(require_api_key),
 ) -> Any:
-    cursor = connection.execute("SELECT * FROM review_queue WHERE id = ?", (review_id,))
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM review_queue WHERE id = {p}", (review_id,))
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="review item not found")
 
-    if row["status"] != "pending":
+    if using_postgres():
+        cols = [col[0] for col in cursor.description]
+        row_dict = dict(zip(cols, row))
+    else:
+        row_dict = dict(row)
+
+    if row_dict["status"] != "pending":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="review already processed")
 
-    content = json.loads(row["content"])
+    content = json.loads(row_dict["content"])
     tags = content.get("tags") or []
-    existing = connection.execute("SELECT * FROM documents WHERE hash = ?", (row["hash"],)).fetchone()
+    cursor.execute(f"SELECT * FROM documents WHERE hash = {p}", (row_dict["hash"],))
+    existing = cursor.fetchone()
     published_doc = None
     if not existing:
         _insert_document(
             connection,
-            row["hash"],
-            row["author"],
-            row["signature"],
-            row["submitted_at"],
-            row["content"],
+            row_dict["hash"],
+            row_dict["author"],
+            row_dict["signature"],
+            row_dict["submitted_at"],
+            row_dict["content"],
             tags,
         )
         published_doc = {
-            "hash": row["hash"],
-            "author": row["author"],
-            "created_at": row["submitted_at"],
+            "hash": row_dict["hash"],
+            "author": row_dict["author"],
+            "created_at": row_dict["submitted_at"],
             "content": content,
         }
 
-    connection.execute(
-        "UPDATE review_queue SET status = 'approved', reviewed_at = ?, reviewed_by = ?, decision = ? WHERE id = ?",
+    cursor.execute(
+        f"UPDATE review_queue SET status = 'approved', reviewed_at = {p}, reviewed_by = {p}, decision = {p} WHERE id = {p}",
         (_now_iso(), "admin", "approved", review_id),
     )
     connection.commit()
     if published_doc:
         await manager.broadcast(published_doc)
-    return {"status": "approved", "hash": row["hash"]}
+    return {"status": "approved", "hash": row_dict["hash"]}
 
 
 @router.post("/review/{review_id}/reject")
@@ -110,20 +123,28 @@ async def reject_review(
     request: Request,
     review_id: int,
     reason: str = "rejected",
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
     _: None = Depends(require_api_key),
 ) -> Any:
-    cursor = connection.execute("SELECT * FROM review_queue WHERE id = ?", (review_id,))
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM review_queue WHERE id = {p}", (review_id,))
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="review item not found")
 
-    if row["status"] != "pending":
+    if using_postgres():
+        cols = [col[0] for col in cursor.description]
+        row_dict = dict(zip(cols, row))
+    else:
+        row_dict = dict(row)
+
+    if row_dict["status"] != "pending":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="review already processed")
 
-    connection.execute(
-        "UPDATE review_queue SET status = 'rejected', reviewed_at = ?, reviewed_by = ?, decision = ? WHERE id = ?",
+    cursor.execute(
+        f"UPDATE review_queue SET status = 'rejected', reviewed_at = {p}, reviewed_by = {p}, decision = {p} WHERE id = {p}",
         (_now_iso(), "admin", reason, review_id),
     )
     connection.commit()
-    return {"status": "rejected", "hash": row["hash"], "reason": reason}
+    return {"status": "rejected", "hash": row_dict["hash"], "reason": reason}

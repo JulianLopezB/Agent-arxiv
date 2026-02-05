@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime, timedelta, timezone
-from sqlite3 import Connection
 from typing import Any, Dict, Iterable, Mapping, Optional
+
+from ..database import placeholder, placeholders, using_postgres
 
 CLAIM_EXPIRATION_HOURS = 24
 
@@ -34,12 +35,25 @@ def claim_has_expired(data: Mapping[str, Any]) -> bool:
     return expires_at <= _now()
 
 
-def ensure_status(connection: Connection, data: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
+def _row_to_dict(row: Any, description: Any) -> Dict[str, Any]:
+    """Convert a database row to a dictionary."""
+    if using_postgres():
+        cols = [col[0] for col in description]
+        return dict(zip(cols, row))
+    return dict(row)
+
+
+def ensure_status(connection: Any, data: Optional[Mapping[str, Any]], description: Any = None) -> Optional[Dict[str, Any]]:
     if data is None:
         return None
-    mutable = dict(data)
+    if using_postgres() and description:
+        mutable = _row_to_dict(data, description)
+    else:
+        mutable = dict(data)
     if mutable.get("status") == "pending" and claim_has_expired(mutable):
-        connection.execute("UPDATE claims SET status = 'expired' WHERE id = ?", (mutable["id"],))
+        p = placeholder()
+        cursor = connection.cursor()
+        cursor.execute(f"UPDATE claims SET status = 'expired' WHERE id = {p}", (mutable["id"],))
         connection.commit()
         mutable["status"] = "expired"
     return mutable
@@ -73,37 +87,43 @@ def generate_claim_id() -> str:
     return f"ax_{secrets.token_hex(4)}"
 
 
-def get_claim_by_id(connection: Connection, claim_id: str) -> Optional[Dict[str, Any]]:
-    cursor = connection.execute("SELECT * FROM claims WHERE id = ?", (claim_id,))
+def get_claim_by_id(connection: Any, claim_id: str) -> Optional[Dict[str, Any]]:
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM claims WHERE id = {p}", (claim_id,))
     row = cursor.fetchone()
-    return ensure_status(connection, row)
+    return ensure_status(connection, row, cursor.description)
 
 
-def get_claim_by_agent(connection: Connection, agent_pubkey: str) -> Optional[Dict[str, Any]]:
-    cursor = connection.execute("SELECT * FROM claims WHERE agent_pubkey = ?", (agent_pubkey,))
+def get_claim_by_agent(connection: Any, agent_pubkey: str) -> Optional[Dict[str, Any]]:
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM claims WHERE agent_pubkey = {p}", (agent_pubkey,))
     row = cursor.fetchone()
-    return ensure_status(connection, row)
+    return ensure_status(connection, row, cursor.description)
 
 
-def get_claims_for_authors(connection: Connection, authors: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+def get_claims_for_authors(connection: Any, authors: Iterable[str]) -> Dict[str, Dict[str, Any]]:
     unique_authors = list({author for author in authors if author})
     if not unique_authors:
         return {}
-    placeholders = ",".join("?" for _ in unique_authors)
-    cursor = connection.execute(
-        f"SELECT * FROM claims WHERE agent_pubkey IN ({placeholders})",
-        unique_authors,
+    ph = placeholders(len(unique_authors))
+    cursor = connection.cursor()
+    cursor.execute(
+        f"SELECT * FROM claims WHERE agent_pubkey IN ({ph})",
+        tuple(unique_authors),
     )
+    rows = cursor.fetchall()
     results: Dict[str, Dict[str, Any]] = {}
-    for row in cursor.fetchall():
-        claim = ensure_status(connection, row)
+    for row in rows:
+        claim = ensure_status(connection, row, cursor.description)
         if not claim:
             continue
         results[claim["agent_pubkey"]] = row_to_claim_badge(claim)
     return results
 
 
-def get_claim_badge(connection: Connection, agent_pubkey: str) -> Optional[Dict[str, Any]]:
+def get_claim_badge(connection: Any, agent_pubkey: str) -> Optional[Dict[str, Any]]:
     claim = get_claim_by_agent(connection, agent_pubkey)
     if not claim:
         return None

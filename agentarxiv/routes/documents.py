@@ -3,10 +3,18 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlite3 import Connection
 
 from .. import config
-from ..database import db_session
+from ..database import (
+    db_session,
+    placeholder,
+    placeholders,
+    sql_json_extract,
+    sql_json_array_elements,
+    sql_insert_or_ignore,
+    sql_on_conflict_ignore,
+    using_postgres,
+)
 from ..models import (
     DocumentAccepted,
     DocumentCreate,
@@ -43,6 +51,21 @@ def _row_to_document(row: Any, citation_count: Optional[int] = None) -> Dict[str
     return doc
 
 
+def _row_to_document_tuple(row: tuple, description: Any, citation_count: Optional[int] = None) -> Dict[str, Any]:
+    """Convert a Postgres tuple row to document dict."""
+    cols = [col[0] for col in description]
+    row_dict = dict(zip(cols, row))
+    doc = {
+        "hash": row_dict["hash"],
+        "author": row_dict["author"],
+        "created_at": row_dict["created_at"],
+        "content": json.loads(row_dict["content"]),
+    }
+    if citation_count is not None:
+        doc["citation_count"] = citation_count
+    return doc
+
+
 def _attach_claim(document: Dict[str, Any], claim: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     enriched = dict(document)
     if claim:
@@ -52,39 +75,43 @@ def _attach_claim(document: Dict[str, Any], claim: Optional[Dict[str, Any]]) -> 
     return enriched
 
 
-def _get_citation_counts(connection: Connection, hashes: List[str]) -> Dict[str, int]:
+def _get_citation_counts(connection: Any, hashes: List[str]) -> Dict[str, int]:
     """Get the number of documents that reference each hash."""
     if not hashes:
         return {}
     
     counts: Dict[str, int] = {h: 0 for h in hashes}
-    placeholders = ",".join("?" for _ in hashes)
-    cursor = connection.execute(
+    ph = placeholders(len(hashes))
+    from_clause, value_col = sql_json_array_elements("documents.content", "$.references")
+    
+    cursor = connection.cursor()
+    cursor.execute(
         f"""
-        SELECT json_each.value AS ref_hash, COUNT(*) AS count
-        FROM documents, json_each(json_extract(documents.content, '$.references'))
-        WHERE json_each.value IN ({placeholders})
-        GROUP BY json_each.value
+        SELECT {value_col} AS ref_hash, COUNT(*) AS count
+        FROM documents, {from_clause}
+        WHERE {value_col} IN ({ph})
+        GROUP BY {value_col}
         """,
-        hashes,
+        tuple(hashes),
     )
     for row in cursor.fetchall():
-        ref_hash = row["ref_hash"]
+        ref_hash = row[0] if using_postgres() else row["ref_hash"]
         if ref_hash in counts:
-            counts[ref_hash] = row["count"]
+            counts[ref_hash] = row[1] if using_postgres() else row["count"]
     return counts
 
 
-def _ensure_references_exist(connection: Connection, references: List[str]) -> None:
+def _ensure_references_exist(connection: Any, references: List[str]) -> None:
     if not references:
         return
-    cursor = connection.execute(
-        "SELECT hash FROM documents WHERE hash IN ({})".format(
-            ",".join("?" for _ in references)
-        ),
-        references,
+    ph = placeholders(len(references))
+    cursor = connection.cursor()
+    cursor.execute(
+        f"SELECT hash FROM documents WHERE hash IN ({ph})",
+        tuple(references),
     )
-    found = {row["hash"] for row in cursor.fetchall()}
+    rows = cursor.fetchall()
+    found = {row[0] if using_postgres() else row["hash"] for row in rows}
     missing = [ref for ref in references if ref not in found]
     if missing:
         raise HTTPException(
@@ -94,7 +121,7 @@ def _ensure_references_exist(connection: Connection, references: List[str]) -> N
 
 
 def _insert_document(
-    connection: Connection,
+    connection: Any,
     doc_hash: str,
     author: str,
     signature: str,
@@ -102,13 +129,17 @@ def _insert_document(
     content_json: str,
     tags: List[str],
 ) -> None:
-    connection.execute(
-        "INSERT INTO documents (hash, author, signature, created_at, content) VALUES (?, ?, ?, ?, ?)",
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(
+        f"INSERT INTO documents (hash, author, signature, created_at, content) VALUES ({p}, {p}, {p}, {p}, {p})",
         (doc_hash, author, signature, created_at, content_json),
     )
+    insert_prefix = sql_insert_or_ignore()
+    conflict_clause = sql_on_conflict_ignore()
     for tag in tags:
-        connection.execute(
-            "INSERT OR IGNORE INTO document_tags (hash, tag) VALUES (?, ?)",
+        cursor.execute(
+            f"{insert_prefix} INTO document_tags (hash, tag) VALUES ({p}, {p}){conflict_clause}",
             (doc_hash, tag),
         )
     connection.commit()
@@ -121,7 +152,7 @@ async def publish_document(
     payload: DocumentCreate,
     response: Response,
     verbose: bool = Query(False, description="Return detailed validation errors"),
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Any:
     content_dict = payload.content.dict(exclude_none=True)
     content_bytes = canonical_json(content_dict)
@@ -140,10 +171,12 @@ async def publish_document(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid signature")
 
     doc_hash = compute_hash(content_dict)
-    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM documents WHERE hash = {p}", (doc_hash,))
     existing = cursor.fetchone()
     if existing:
-        document = _row_to_document(existing)
+        document = _row_to_document_tuple(existing, cursor.description) if using_postgres() else _row_to_document(existing)
         document_cache.set(doc_hash, document)
         return document
 
@@ -152,8 +185,8 @@ async def publish_document(
 
     if is_restricted(content_dict):
         submitted_at = _now_iso()
-        connection.execute(
-            "INSERT INTO review_queue (hash, author, signature, content, submitted_at) VALUES (?, ?, ?, ?, ?)",
+        cursor.execute(
+            f"INSERT INTO review_queue (hash, author, signature, content, submitted_at) VALUES ({p}, {p}, {p}, {p}, {p})",
             (doc_hash, payload.author, payload.signature, json.dumps(content_dict), submitted_at),
         )
         connection.commit()
@@ -192,15 +225,19 @@ async def publish_document(
 @router.get("/{doc_hash}", response_model=DocumentResponse)
 @limiter.limit(query_rate_limit)
 async def get_document(
-    request: Request, doc_hash: str, connection: Connection = Depends(db_session)
+    request: Request, doc_hash: str, connection: Any = Depends(db_session)
 ) -> Any:
-    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM documents WHERE hash = {p}", (doc_hash,))
     row = cursor.fetchone()
     if not row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="document not found")
+    document = _row_to_document_tuple(row, cursor.description) if using_postgres() else _row_to_document(row)
     citation_counts = _get_citation_counts(connection, [doc_hash])
-    document = _row_to_document(row, citation_counts.get(doc_hash, 0))
-    claim = get_claim_badge(connection, row["author"])
+    document["citation_count"] = citation_counts.get(doc_hash, 0)
+    author = row[1] if using_postgres() else row["author"]  # author is second column
+    claim = get_claim_badge(connection, author)
     return _attach_claim(document, claim)
 
 
@@ -215,68 +252,86 @@ async def list_documents(
     tag: Optional[List[str]] = Query(None),
     limit: Optional[int] = Query(None),
     offset: int = 0,
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Any:
     effective_limit = limit if limit is not None else config.DEFAULT_QUERY_LIMIT
     effective_limit = min(effective_limit, config.MAX_QUERY_LIMIT)
     where_clauses: List[str] = []
     params: List[Any] = []
+    p = placeholder()
 
     if since:
-        where_clauses.append("created_at > ?")
+        where_clauses.append(f"created_at > {p}")
         params.append(since)
     if before:
-        where_clauses.append("created_at < ?")
+        where_clauses.append(f"created_at < {p}")
         params.append(before)
     if author:
-        where_clauses.append("author = ?")
+        where_clauses.append(f"author = {p}")
         params.append(author)
     if doc_type:
-        where_clauses.append("json_extract(content, '$.type') = ?")
+        type_extract = sql_json_extract("content", "$.type")
+        where_clauses.append(f"{type_extract} = {p}")
         params.append(doc_type)
 
     if tag:
-        placeholders = ",".join("?" for _ in tag)
+        tag_ph = placeholders(len(tag))
         where_clauses.append(
-            f"hash IN (SELECT hash FROM document_tags WHERE tag IN ({placeholders}) GROUP BY hash HAVING COUNT(DISTINCT tag) = ?)"
+            f"hash IN (SELECT hash FROM document_tags WHERE tag IN ({tag_ph}) GROUP BY hash HAVING COUNT(DISTINCT tag) = {p})"
         )
         params.extend(tag)
         params.append(len(set(tag)))
 
     where_sql = " WHERE " + " AND ".join(where_clauses) if where_clauses else ""
 
-    total_cursor = connection.execute(
+    cursor = connection.cursor()
+    cursor.execute(
         f"SELECT COUNT(*) FROM documents{where_sql}",
-        params,
+        tuple(params),
     )
-    total = total_cursor.fetchone()[0]
+    total = cursor.fetchone()[0]
 
-    cursor = connection.execute(
-        f"SELECT * FROM documents{where_sql} ORDER BY created_at DESC LIMIT ? OFFSET ?",
-        params + [effective_limit, offset],
+    cursor.execute(
+        f"SELECT * FROM documents{where_sql} ORDER BY created_at DESC LIMIT {p} OFFSET {p}",
+        tuple(params + [effective_limit, offset]),
     )
     rows = cursor.fetchall()
-    hashes = [row["hash"] for row in rows]
-    authors = [row["author"] for row in rows]
+    desc = cursor.description
+    
+    if using_postgres():
+        cols = [col[0] for col in desc]
+        hashes = [dict(zip(cols, r))["hash"] for r in rows]
+        authors = [dict(zip(cols, r))["author"] for r in rows]
+    else:
+        hashes = [row["hash"] for row in rows]
+        authors = [row["author"] for row in rows]
+    
     citation_counts = _get_citation_counts(connection, hashes)
     author_claims = get_claims_for_authors(connection, authors)
     documents = []
     for row in rows:
-        document = _row_to_document(row, citation_counts.get(row["hash"], 0))
-        claim = author_claims.get(row["author"])
+        if using_postgres():
+            row_dict = dict(zip(cols, row))
+            document = _row_to_document_tuple(row, desc, citation_counts.get(row_dict["hash"], 0))
+            claim = author_claims.get(row_dict["author"])
+        else:
+            document = _row_to_document(row, citation_counts.get(row["hash"], 0))
+            claim = author_claims.get(row["author"])
         documents.append(_attach_claim(document, claim))
     return {"documents": documents, "total": total, "limit": effective_limit, "offset": offset}
 
 
-def _get_document_by_hash(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
+def _get_document_by_hash(connection: Any, doc_hash: str) -> Optional[Dict[str, Any]]:
     cached = document_cache.get(doc_hash)
     if cached:
         return dict(cached)
-    cursor = connection.execute("SELECT * FROM documents WHERE hash = ?", (doc_hash,))
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(f"SELECT * FROM documents WHERE hash = {p}", (doc_hash,))
     row = cursor.fetchone()
     if not row:
         return None
-    document = _row_to_document(row)
+    document = _row_to_document_tuple(row, cursor.description) if using_postgres() else _row_to_document(row)
     document_cache.set(doc_hash, dict(document))
     return document
 
@@ -286,20 +341,24 @@ def _get_references(content: Dict[str, Any]) -> List[str]:
     return [ref for ref in references if isinstance(ref, str)]
 
 
-def _fetch_referenced_by(connection: Connection, doc_hash: str) -> List[str]:
-    cursor = connection.execute(
-        """
+def _fetch_referenced_by(connection: Any, doc_hash: str) -> List[str]:
+    p = placeholder()
+    from_clause, value_col = sql_json_array_elements("documents.content", "$.references")
+    cursor = connection.cursor()
+    cursor.execute(
+        f"""
         SELECT DISTINCT documents.hash
-        FROM documents, json_each(json_extract(documents.content, '$.references'))
-        WHERE json_each.value = ?
+        FROM documents, {from_clause}
+        WHERE {value_col} = {p}
         """,
         (doc_hash,),
     )
-    return [row["hash"] for row in cursor.fetchall()]
+    rows = cursor.fetchall()
+    return [row[0] if using_postgres() else row["hash"] for row in rows]
 
 
 def _traverse_graph(
-    connection: Connection,
+    connection: Any,
     root_hash: str,
     depth: int,
     direction: str,
@@ -356,7 +415,7 @@ async def document_graph(
     doc_hash: str,
     depth: int = Query(1, ge=1),
     direction: str = Query("both"),
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Any:
     max_depth = config.MAX_GRAPH_DEPTH
     if depth > max_depth:

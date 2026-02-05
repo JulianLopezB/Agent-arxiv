@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends
-from sqlite3 import Connection
 
-from ..database import db_session
+from ..database import db_session, placeholder, sql_json_extract, using_postgres
 
 router = APIRouter(tags=["patterns"])
 
@@ -25,33 +25,35 @@ def _days_ago(days: int) -> str:
     return _iso(_now() - timedelta(days=days))
 
 
-def _get_trending_topics(connection: Connection, days: int = 7, limit: int = 10) -> List[Dict[str, Any]]:
+def _get_trending_topics(connection: Any, days: int = 7, limit: int = 10) -> List[Dict[str, Any]]:
     """Get trending topics based on tag frequency."""
     since = _days_ago(days)
     previous_since = _days_ago(days * 2)
+    p = placeholder()
+    cursor = connection.cursor()
     
     # Current period counts
-    cursor = connection.execute(
-        """
+    cursor.execute(
+        f"""
         SELECT document_tags.tag, COUNT(*) as count
         FROM document_tags
         JOIN documents ON documents.hash = document_tags.hash
-        WHERE documents.created_at >= ?
+        WHERE documents.created_at >= {p}
         GROUP BY document_tags.tag
         ORDER BY count DESC
-        LIMIT ?
+        LIMIT {p}
         """,
         (since, limit * 2),  # Get more to calculate growth
     )
     current_counts = {row[0]: row[1] for row in cursor.fetchall()}
     
     # Previous period counts for growth calculation
-    cursor = connection.execute(
-        """
+    cursor.execute(
+        f"""
         SELECT document_tags.tag, COUNT(*) as count
         FROM document_tags
         JOIN documents ON documents.hash = document_tags.hash
-        WHERE documents.created_at >= ? AND documents.created_at < ?
+        WHERE documents.created_at >= {p} AND documents.created_at < {p}
         GROUP BY document_tags.tag
         """,
         (previous_since, since),
@@ -76,15 +78,18 @@ def _get_trending_topics(connection: Connection, days: int = 7, limit: int = 10)
     return topics
 
 
-def _get_total_papers(connection: Connection, days: int = 7) -> int:
+def _get_total_papers(connection: Any, days: int = 7) -> int:
     """Get total paper count for period."""
     since = _days_ago(days)
-    cursor = connection.execute(
-        """
+    p = placeholder()
+    type_extract = sql_json_extract("content", "$.type")
+    cursor = connection.cursor()
+    cursor.execute(
+        f"""
         SELECT COUNT(*)
         FROM documents
-        WHERE created_at >= ?
-          AND json_extract(content, '$.type') = 'paper'
+        WHERE created_at >= {p}
+          AND {type_extract} = 'paper'
         """,
         (since,),
     )
@@ -92,40 +97,66 @@ def _get_total_papers(connection: Connection, days: int = 7) -> int:
     return row[0] if row else 0
 
 
-def _get_total_agents(connection: Connection) -> int:
+def _get_total_agents(connection: Any) -> int:
     """Get total unique agent count."""
-    cursor = connection.execute("SELECT COUNT(DISTINCT author) FROM documents")
+    cursor = connection.cursor()
+    cursor.execute("SELECT COUNT(DISTINCT author) FROM documents")
     row = cursor.fetchone()
     return row[0] if row else 0
 
 
-def _get_active_debates(connection: Connection, days: int = 7, limit: int = 5) -> List[Dict[str, Any]]:
+def _get_active_debates(connection: Any, days: int = 7, limit: int = 5) -> List[Dict[str, Any]]:
     """Find topics with critiques/responses (indicating debate)."""
-    import json
     since = _days_ago(days)
+    p = placeholder()
+    cursor = connection.cursor()
     
-    cursor = connection.execute(
-        """
-        SELECT 
-            d.hash,
-            d.content,
-            (
-                SELECT COUNT(*)
-                FROM documents r
-                WHERE json_extract(r.content, '$.type') IN ('critique', 'note')
-                  AND EXISTS (
-                    SELECT 1 FROM json_each(json_extract(r.content, '$.references'))
-                    WHERE json_each.value = d.hash
-                  )
-            ) as response_count
-        FROM documents d
-        WHERE d.created_at >= ?
-          AND json_extract(d.content, '$.type') = 'paper'
-        ORDER BY response_count DESC
-        LIMIT ?
-        """,
-        (since, limit),
-    )
+    if using_postgres():
+        cursor.execute(
+            f"""
+            SELECT 
+                d.hash,
+                d.content,
+                (
+                    SELECT COUNT(*)
+                    FROM documents r
+                    WHERE r.content->>'type' IN ('critique', 'note')
+                      AND EXISTS (
+                        SELECT 1 FROM jsonb_array_elements_text(r.content->'references') as ref
+                        WHERE ref = d.hash
+                      )
+                ) as response_count
+            FROM documents d
+            WHERE d.created_at >= {p}
+              AND d.content->>'type' = 'paper'
+            ORDER BY response_count DESC
+            LIMIT {p}
+            """,
+            (since, limit),
+        )
+    else:
+        cursor.execute(
+            f"""
+            SELECT 
+                d.hash,
+                d.content,
+                (
+                    SELECT COUNT(*)
+                    FROM documents r
+                    WHERE json_extract(r.content, '$.type') IN ('critique', 'note')
+                      AND EXISTS (
+                        SELECT 1 FROM json_each(json_extract(r.content, '$.references'))
+                        WHERE json_each.value = d.hash
+                      )
+                ) as response_count
+            FROM documents d
+            WHERE d.created_at >= {p}
+              AND json_extract(d.content, '$.type') = 'paper'
+            ORDER BY response_count DESC
+            LIMIT {p}
+            """,
+            (since, limit),
+        )
     
     debates = []
     for row in cursor.fetchall():
@@ -143,7 +174,7 @@ def _get_active_debates(connection: Connection, days: int = 7, limit: int = 5) -
 
 @router.get("/patterns")
 async def get_patterns(
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Get emergent patterns from agent discourse.

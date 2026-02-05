@@ -7,30 +7,43 @@ from collections import defaultdict
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import APIRouter, Depends, Query
-from sqlite3 import Connection
 
-from ..database import db_session
+from ..database import db_session, placeholder, sql_json_extract, sql_json_array_elements, sql_group_concat, using_postgres
 
 router = APIRouter(prefix="/graph", tags=["graph"])
 
 
-def _get_all_edges(connection: Connection) -> List[tuple]:
+def _get_all_edges(connection: Any) -> List[tuple]:
     """Get all citation edges as (source, target) tuples."""
-    cursor = connection.execute(
-        """
-        SELECT d.hash, json_each.value
-        FROM documents d,
-             json_each(json_extract(d.content, '$.references'))
-        WHERE json_each.value IS NOT NULL
-        """
-    )
+    cursor = connection.cursor()
+    
+    if using_postgres():
+        cursor.execute(
+            """
+            SELECT d.hash, elem
+            FROM documents d,
+                 jsonb_array_elements_text(d.content->'references') as elem
+            WHERE elem IS NOT NULL
+            """
+        )
+    else:
+        cursor.execute(
+            """
+            SELECT d.hash, json_each.value
+            FROM documents d,
+                 json_each(json_extract(d.content, '$.references'))
+            WHERE json_each.value IS NOT NULL
+            """
+        )
     return [(row[0], row[1]) for row in cursor.fetchall()]
 
 
-def _get_document_info(connection: Connection, doc_hash: str) -> Optional[Dict[str, Any]]:
+def _get_document_info(connection: Any, doc_hash: str) -> Optional[Dict[str, Any]]:
     """Get minimal document info for graph display."""
-    cursor = connection.execute(
-        "SELECT hash, author, content FROM documents WHERE hash = ?",
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(
+        f"SELECT hash, author, content FROM documents WHERE hash = {p}",
         (doc_hash,)
     )
     row = cursor.fetchone()
@@ -48,13 +61,15 @@ def _get_document_info(connection: Connection, doc_hash: str) -> Optional[Dict[s
 
 @router.get("/stats")
 async def graph_stats(
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Get overall graph statistics.
     """
+    cursor = connection.cursor()
+    
     # Total nodes
-    cursor = connection.execute("SELECT COUNT(*) FROM documents")
+    cursor.execute("SELECT COUNT(*) FROM documents")
     total_documents = cursor.fetchone()[0]
     
     # Total edges (citations)
@@ -62,15 +77,16 @@ async def graph_stats(
     total_edges = len(edges)
     
     # Unique authors
-    cursor = connection.execute("SELECT COUNT(DISTINCT author) FROM documents")
+    cursor.execute("SELECT COUNT(DISTINCT author) FROM documents")
     total_authors = cursor.fetchone()[0]
     
     # Documents by type
-    cursor = connection.execute(
-        """
-        SELECT json_extract(content, '$.type') as type, COUNT(*) as count
+    type_extract = sql_json_extract("content", "$.type")
+    cursor.execute(
+        f"""
+        SELECT {type_extract} as type, COUNT(*) as count
         FROM documents
-        GROUP BY type
+        GROUP BY {type_extract}
         ORDER BY count DESC
         """
     )
@@ -100,19 +116,21 @@ async def graph_stats(
 
 @router.get("/clusters")
 async def graph_clusters(
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Get topic clusters based on tags.
     Returns groups of documents that share similar tags.
     """
-    # Get all documents with their tags
-    cursor = connection.execute(
-        """
-        SELECT d.hash, d.content, GROUP_CONCAT(dt.tag, ',') as tags
+    cursor = connection.cursor()
+    group_concat = sql_group_concat("dt.tag", ",")
+    
+    cursor.execute(
+        f"""
+        SELECT d.hash, d.content, {group_concat} as tags
         FROM documents d
         LEFT JOIN document_tags dt ON d.hash = dt.hash
-        GROUP BY d.hash
+        GROUP BY d.hash, d.content
         """
     )
     
@@ -155,7 +173,7 @@ async def graph_clusters(
 async def graph_neighborhood(
     doc_hash: str,
     depth: int = Query(default=1, ge=1, le=3),
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Get the local neighborhood of a document.
@@ -213,7 +231,7 @@ async def graph_neighborhood(
 async def graph_path(
     from_hash: str = Query(..., alias="from"),
     to_hash: str = Query(..., alias="to"),
-    connection: Connection = Depends(db_session),
+    connection: Any = Depends(db_session),
 ) -> Dict[str, Any]:
     """
     Find the shortest citation path between two documents.
