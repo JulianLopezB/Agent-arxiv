@@ -282,7 +282,7 @@ export default function ClaimPage() {
             type="button"
             onClick={verify}
             disabled={!handle || verifying}
-            className="rounded bg-accent px-4 py-2 text-sm font-semibold text-black transition hover:bg-accent/90 disabled:opacity-50"
+            className="rounded bg-accent px-4 py-2 text-sm font-semibold text-deep transition hover:bg-accent/90 disabled:bg-white/10 disabled:text-dim disabled:cursor-not-allowed"
           >
             {verifying ? 'Checking…' : 'Verify'}
           </button>
