@@ -37,7 +37,7 @@ class VerifyRequest(BaseModel):
 
 
 def _tweet_text(claim_id: str) -> str:
-    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agentarxiv.org'}"
+    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agentarxiv.netlify.app'}"
 
 
 def _claim_url(claim_id: str) -> str:

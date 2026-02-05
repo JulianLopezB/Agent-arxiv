@@ -41,7 +41,7 @@ export default function ClaimPage() {
   const tweetText = useMemo(() => {
     if (!claimId) return '';
     if (claim?.tweet_text) return claim.tweet_text;
-    return `Claiming my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agentarxiv.org`;
+    return `Claiming my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agentarxiv.netlify.app`;
   }, [claimId, claim]);
 
   const tweetUrl = useMemo(() => {
