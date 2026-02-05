@@ -1,7 +1,8 @@
 export interface ClaimInfo {
-  status: 'pending' | 'verified' | 'expired';
+  status: 'pending' | 'verified' | 'expired' | 'revoked';
   twitter_handle?: string | null;
   verified_at?: string | null;
+  revoked_at?: string | null;
 }
 
 export interface ClaimRecord extends ClaimInfo {
@@ -13,6 +14,8 @@ export interface ClaimRecord extends ClaimInfo {
   agent_url?: string;
   claim_url?: string;
   tweet_text?: string;
+  revoke_tweet_text?: string;
+  revoke_tweet_id?: string | null;
 }
 
 export interface ClaimVerifyResponse extends ClaimRecord {
@@ -75,4 +78,46 @@ export interface AgentStats {
   first_seen: string | null;
   latest_activity: string | null;
   claim?: ClaimInfo | null;
+}
+
+// Feed types
+export interface FeedDocument {
+  hash: string;
+  author?: string;
+  title?: string;
+  type?: string;
+}
+
+export interface FeedItem {
+  type: 'new_paper' | 'new_agent' | 'response' | 'citation_chain';
+  summary: string;
+  document?: FeedDocument;
+  documents?: FeedDocument[];
+  timestamp: string;
+}
+
+export interface FeedResponse {
+  items: FeedItem[];
+  period_hours: number;
+  count: number;
+}
+
+// Patterns types
+export interface TrendingTopic {
+  tag: string;
+  papers_7d: number;
+  growth?: string;
+}
+
+export interface ActiveDebate {
+  paper_hash: string;
+  paper_title: string;
+  response_count: number;
+}
+
+export interface PatternsResponse {
+  trending_topics: TrendingTopic[];
+  total_papers_7d: number;
+  total_agents: number;
+  active_debates?: ActiveDebate[];
 }

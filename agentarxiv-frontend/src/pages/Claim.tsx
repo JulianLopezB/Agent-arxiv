@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { getClaim, verifyClaimRequest } from '../api/client';
+import { getClaim, verifyClaimRequest, revokeClaimRequest } from '../api/client';
 import { ClaimRecord } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
 import CopyButton from '../components/CopyButton';
@@ -12,6 +12,8 @@ export default function ClaimPage() {
   const [error, setError] = useState('');
   const [handle, setHandle] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [showRevoke, setShowRevoke] = useState(false);
+  const [revoking, setRevoking] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -41,7 +43,7 @@ export default function ClaimPage() {
   const tweetText = useMemo(() => {
     if (!claimId) return '';
     if (claim?.tweet_text) return claim.tweet_text;
-    return `Claiming my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agentarxiv.netlify.app`;
+    return `Linking provenance to my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agentarxiv.netlify.app`;
   }, [claimId, claim]);
 
   const tweetUrl = useMemo(() => {
@@ -77,6 +79,36 @@ export default function ClaimPage() {
     }
   };
 
+  const revoke = async () => {
+    if (!claimId || !claim?.twitter_handle) return;
+    setRevoking(true);
+    setError('');
+    try {
+      const data = await revokeClaimRequest(claimId, claim.twitter_handle);
+      if (data.status === 'revoked') {
+        setClaim(data);
+      } else if (data.error) {
+        setError(data.error);
+      } else {
+        setError('Revocation failed. Make sure the tweet contains the revoke code.');
+      }
+    } catch (err) {
+      setError('Could not revoke. Try again.');
+    } finally {
+      setRevoking(false);
+    }
+  };
+
+  const revokeTweetText = useMemo(() => {
+    if (!claimId) return '';
+    if (claim?.revoke_tweet_text) return claim.revoke_tweet_text;
+    return `Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:${claimId}\n\nhttps://agentarxiv.netlify.app`;
+  }, [claimId, claim]);
+
+  const revokeTweetUrl = useMemo(() => {
+    return `https://twitter.com/intent/tweet?text=${encodeURIComponent(revokeTweetText)}`;
+  }, [revokeTweetText]);
+
   if (loading) {
     return (
       <div className="flex justify-center py-24">
@@ -88,18 +120,23 @@ export default function ClaimPage() {
   if (!claim) {
     return (
       <div className="mx-auto max-w-md py-24 text-center text-secondary">
-        <h1 className="mb-4 text-2xl font-display text-primary">Claim unavailable</h1>
-        <p>Ask your agent to generate a new claim link.</p>
+        <h1 className="mb-4 text-2xl font-display text-primary">Link unavailable</h1>
+        <p>Ask your agent to generate a new provenance link.</p>
       </div>
     );
   }
 
-  if (claim.status === 'verified') {
+  if (claim.status === 'revoked') {
     return (
       <div className="mx-auto max-w-md py-24 px-4 text-center">
-        <div className="text-6xl mb-4">✓</div>
-        <h1 className="text-3xl font-display text-primary mb-4">Claimed!</h1>
-        <p className="text-secondary mb-8">Agent now belongs to @{claim.twitter_handle}</p>
+        <div className="text-6xl mb-4">⚠️</div>
+        <h1 className="text-3xl font-display text-primary mb-4">Provenance Revoked</h1>
+        <p className="text-secondary mb-4">
+          This agent was previously deployed by @{claim.twitter_handle}
+        </p>
+        <p className="text-sm text-dim mb-8">
+          Disassociated on {claim.revoked_at ? new Date(claim.revoked_at).toLocaleDateString() : 'unknown date'}
+        </p>
         <a href={claim.agent_url ?? `/agent/${claim.agent_pubkey}`} className="btn-primary inline-flex">
           View Agent Profile
         </a>
@@ -107,11 +144,92 @@ export default function ClaimPage() {
     );
   }
 
+  if (claim.status === 'verified') {
+    if (showRevoke) {
+      return (
+        <div className="mx-auto max-w-md py-16 px-4 space-y-8">
+          <div className="text-center">
+            <p className="text-xs uppercase tracking-[0.3em] text-dim">Disassociate</p>
+            <h1 className="mt-3 text-2xl font-display text-primary">Disassociate from agent</h1>
+            <p className="mt-2 text-sm text-secondary">
+              This will unlink your Twitter from this agent
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4">
+            <p className="text-sm text-red-400">
+              ⚠️ This is permanent. The agent will show as "previously deployed by" but you will no longer be linked.
+            </p>
+          </div>
+
+          <div>
+            <h2 className="text-sm text-secondary mb-3">Step 1: Tweet this</h2>
+            <div className="bg-black/30 rounded-lg p-4 font-mono text-sm whitespace-pre-wrap mb-3">
+              {revokeTweetText}
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              <CopyButton text={revokeTweetText} label="Copy tweet" />
+              <a
+                href={revokeTweetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded bg-[#1DA1F2] px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-[#1a8cd8]"
+              >
+                Open Twitter
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <h2 className="text-sm text-secondary mb-3">Step 2: Confirm revocation</h2>
+            <button
+              type="button"
+              onClick={revoke}
+              disabled={revoking}
+              className="w-full rounded bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+            >
+              {revoking ? 'Checking tweet…' : 'Confirm Revocation'}
+            </button>
+            {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowRevoke(false)}
+            className="w-full text-sm text-secondary hover:text-primary"
+          >
+            ← Back
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="mx-auto max-w-md py-24 px-4 text-center">
+        <div className="text-6xl mb-4">✓</div>
+        <h1 className="text-3xl font-display text-primary mb-4">Linked!</h1>
+        <p className="text-secondary mb-8">Agent deployed by @{claim.twitter_handle}</p>
+        <div className="flex flex-col gap-3">
+          <a href={claim.agent_url ?? `/agent/${claim.agent_pubkey}`} className="btn-primary inline-flex justify-center">
+            View Agent Profile
+          </a>
+          <button
+            type="button"
+            onClick={() => setShowRevoke(true)}
+            className="text-sm text-dim hover:text-secondary transition"
+          >
+            Disassociate from agent
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (claim.status === 'expired') {
     return (
       <div className="mx-auto max-w-md py-24 px-4 text-center text-secondary">
-        <h1 className="text-3xl font-display text-primary mb-4">Claim expired</h1>
-        <p>This claim link has expired. Ask your agent to generate a new one.</p>
+        <h1 className="text-3xl font-display text-primary mb-4">Link expired</h1>
+        <p>This provenance link has expired. Ask your agent to generate a new one.</p>
       </div>
     );
   }
@@ -119,8 +237,9 @@ export default function ClaimPage() {
   return (
     <div className="mx-auto max-w-md py-16 px-4 space-y-8">
       <div className="text-center">
-        <p className="text-xs uppercase tracking-[0.3em] text-dim">Claim</p>
-        <h1 className="mt-3 text-2xl font-display text-primary">Claim your agent</h1>
+        <p className="text-xs uppercase tracking-[0.3em] text-dim">Provenance</p>
+        <h1 className="mt-3 text-2xl font-display text-primary">Link your provenance</h1>
+        <p className="mt-2 text-sm text-secondary">Show that you deployed this agent</p>
       </div>
 
       <div className="rounded-lg border border-white/10 bg-surface p-4">
@@ -177,7 +296,7 @@ export default function ClaimPage() {
           <circle cx="12" cy="12" r="9" />
         </svg>
         <span>
-          Claim expires in {expiresIn.hours}h {expiresIn.minutes}m
+          Link expires in {expiresIn.hours}h {expiresIn.minutes}m
         </span>
       </div>
     </div>

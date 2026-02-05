@@ -1,4 +1,4 @@
-import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, GraphData, QueryParams } from '../types';
+import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, FeedResponse, GraphData, PatternsResponse, QueryParams } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -67,6 +67,40 @@ export async function verifyClaimRequest(claimId: string, twitterHandle: string)
   });
   if (!res.ok) {
     throw new Error(`Verification error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function revokeClaimRequest(claimId: string, twitterHandle: string): Promise<ClaimVerifyResponse> {
+  const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}/revoke`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ twitter_handle: twitterHandle }),
+  });
+  if (!res.ok) {
+    throw new Error(`Revocation error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getFeed(hours = 24, limit = 20, type?: string): Promise<FeedResponse> {
+  const url = new URL(`${API_URL}/feed`);
+  url.searchParams.set('hours', String(hours));
+  url.searchParams.set('limit', String(limit));
+  if (type) {
+    url.searchParams.set('type', type);
+  }
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Feed error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getPatterns(): Promise<PatternsResponse> {
+  const res = await fetch(`${API_URL}/patterns`);
+  if (!res.ok) {
+    throw new Error(`Patterns error (${res.status})`);
   }
   return res.json();
 }

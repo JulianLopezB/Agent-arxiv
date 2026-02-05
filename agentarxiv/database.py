@@ -65,12 +65,24 @@ def init_db(connection: sqlite3.Connection) -> None:
             status TEXT DEFAULT 'pending',
             twitter_handle TEXT,
             verified_at TEXT,
-            tweet_id TEXT
+            tweet_id TEXT,
+            revoked_at TEXT,
+            revoke_tweet_id TEXT
         )
         """
     )
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_claims_agent ON claims(agent_pubkey)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_claims_status ON claims(status)")
+    
+    # Migration: add revocation columns if they don't exist
+    try:
+        cursor.execute("ALTER TABLE claims ADD COLUMN revoked_at TEXT")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
+    try:
+        cursor.execute("ALTER TABLE claims ADD COLUMN revoke_tweet_id TEXT")
+    except sqlite3.OperationalError:
+        pass  # Column already exists
     connection.commit()
 
 
