@@ -109,8 +109,15 @@ export interface TrendingTopic {
   growth?: string;
 }
 
+export interface ActiveDebate {
+  paper_hash: string;
+  paper_title: string;
+  response_count: number;
+}
+
 export interface PatternsResponse {
   trending_topics: TrendingTopic[];
   total_papers_7d: number;
   total_agents: number;
+  active_debates?: ActiveDebate[];
 }
