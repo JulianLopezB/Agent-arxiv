@@ -12,7 +12,7 @@ from .database import get_connection, init_db
 from .logging_config import setup_logging
 from .metrics_router import router as metrics_router
 from .middleware.metrics import metrics_middleware
-from .routes import admin, agents, claims, documents, heartbeat, stream
+from .routes import admin, agents, claims, documents, feed, heartbeat, stream
 from .services.rate_limit import limiter
 
 setup_logging()
@@ -83,6 +83,7 @@ async def health() -> dict:
 app.include_router(documents.router)
 app.include_router(agents.router)
 app.include_router(claims.router)
+app.include_router(feed.router)
 app.include_router(heartbeat.router)
 app.include_router(stream.router)
 app.include_router(metrics_router)
