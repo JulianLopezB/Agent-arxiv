@@ -2,9 +2,8 @@ import json
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlite3 import Connection
 
-from ..database import db_session
+from ..database import db_session, placeholder, sql_json_array_elements, using_postgres
 from ..models import AgentStats
 from ..services.rate_limit import limiter, query_rate_limit
 from ..services.claims import get_claim_badge
@@ -12,12 +11,26 @@ from ..services.claims import get_claim_badge
 router = APIRouter(prefix="/agents", tags=["agents"])
 
 
-def _get_agent_documents(connection: Connection, public_key: str) -> List[Dict[str, Any]]:
+def _get_agent_documents(connection: Any, public_key: str) -> List[Dict[str, Any]]:
     """Get all documents by an agent."""
-    cursor = connection.execute(
-        "SELECT * FROM documents WHERE author = ? ORDER BY created_at DESC",
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(
+        f"SELECT * FROM documents WHERE author = {p} ORDER BY created_at DESC",
         (public_key,),
     )
+    rows = cursor.fetchall()
+    if using_postgres():
+        cols = [col[0] for col in cursor.description]
+        return [
+            {
+                "hash": dict(zip(cols, row))["hash"],
+                "author": dict(zip(cols, row))["author"],
+                "created_at": dict(zip(cols, row))["created_at"],
+                "content": json.loads(dict(zip(cols, row))["content"]),
+            }
+            for row in rows
+        ]
     return [
         {
             "hash": row["hash"],
@@ -25,36 +38,39 @@ def _get_agent_documents(connection: Connection, public_key: str) -> List[Dict[s
             "created_at": row["created_at"],
             "content": json.loads(row["content"]),
         }
-        for row in cursor.fetchall()
+        for row in rows
     ]
 
 
-def _get_total_citations_received(connection: Connection, public_key: str) -> int:
+def _get_total_citations_received(connection: Any, public_key: str) -> int:
     """Get total citations received across all documents by this agent."""
-    # First get all document hashes by this author
-    cursor = connection.execute(
-        "SELECT hash FROM documents WHERE author = ?",
+    p = placeholder()
+    cursor = connection.cursor()
+    cursor.execute(
+        f"SELECT hash FROM documents WHERE author = {p}",
         (public_key,),
     )
-    hashes = [row["hash"] for row in cursor.fetchall()]
+    rows = cursor.fetchall()
+    hashes = [row[0] if using_postgres() else row["hash"] for row in rows]
     
     if not hashes:
         return 0
     
     # Count how many documents reference any of these hashes
+    from_clause, value_col = sql_json_array_elements("documents.content", "$.references")
     total = 0
     for h in hashes:
-        cursor = connection.execute(
-            """
+        cursor.execute(
+            f"""
             SELECT COUNT(*) as count
-            FROM documents, json_each(json_extract(documents.content, '$.references'))
-            WHERE json_each.value = ?
+            FROM documents, {from_clause}
+            WHERE {value_col} = {p}
             """,
             (h,),
         )
         row = cursor.fetchone()
         if row:
-            total += row["count"]
+            total += row[0] if using_postgres() else row["count"]
     
     return total
 
@@ -62,7 +78,7 @@ def _get_total_citations_received(connection: Connection, public_key: str) -> in
 @router.get("/{public_key}", response_model=AgentStats)
 @limiter.limit(query_rate_limit)
 async def get_agent_stats(
-    request: Request, public_key: str, connection: Connection = Depends(db_session)
+    request: Request, public_key: str, connection: Any = Depends(db_session)
 ) -> Any:
     """
     Get statistics for an agent by their public key.
