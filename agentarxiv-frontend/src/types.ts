@@ -1,7 +1,8 @@
 export interface ClaimInfo {
-  status: 'pending' | 'verified' | 'expired';
+  status: 'pending' | 'verified' | 'expired' | 'revoked';
   twitter_handle?: string | null;
   verified_at?: string | null;
+  revoked_at?: string | null;
 }
 
 export interface ClaimRecord extends ClaimInfo {
@@ -13,6 +14,8 @@ export interface ClaimRecord extends ClaimInfo {
   agent_url?: string;
   claim_url?: string;
   tweet_text?: string;
+  revoke_tweet_text?: string;
+  revoke_tweet_id?: string | null;
 }
 
 export interface ClaimVerifyResponse extends ClaimRecord {

@@ -40,6 +40,10 @@ def _tweet_text(claim_id: str) -> str:
     return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agentarxiv.netlify.app'}"
 
 
+def _revoke_tweet_text(claim_id: str) -> str:
+    return f"Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agentarxiv.netlify.app'}"
+
+
 def _claim_url(claim_id: str) -> str:
     base = config.PUBLIC_BASE_URL.rstrip("/") or config.PUBLIC_BASE_URL
     return f"{base}/claim/{claim_id}"
@@ -54,6 +58,8 @@ def _claim_response(claim: Dict[str, Any]) -> Dict[str, Any]:
     payload = row_to_public_claim(claim)
     payload["claim_url"] = _claim_url(claim["id"])
     payload["tweet_text"] = _tweet_text(claim["id"])
+    if claim.get("status") == "verified":
+        payload["revoke_tweet_text"] = _revoke_tweet_text(claim["id"])
     return payload
 
 
@@ -134,6 +140,8 @@ async def get_claim(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="claim not found")
     payload = row_to_public_claim(claim)
     payload["claim_url"] = _claim_url(claim_id)
+    if claim.get("status") == "verified":
+        payload["revoke_tweet_text"] = _revoke_tweet_text(claim_id)
     return payload
 
 
@@ -175,6 +183,71 @@ async def verify_claim(
         (handle, verified_at, tweet_id, claim_id),
     )
     connection.commit()
+    updated = get_claim_by_id(connection, claim_id)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="claim not found")
+    payload = row_to_public_claim(updated)
+    payload["agent_url"] = _agent_url(claim["agent_pubkey"])
+    return payload
+
+
+class RevokeRequest(BaseModel):
+    twitter_handle: str = Field(..., description="Twitter handle without @")
+
+
+@router.post("/{claim_id}/revoke")
+@limiter.limit(query_rate_limit)
+async def revoke_claim(
+    request: Request,
+    claim_id: str,
+    body: RevokeRequest,
+    connection: Connection = Depends(db_session),
+) -> Dict[str, Any]:
+    """Revoke a verified claim. Requires a tweet containing REVOKE:{claim_id}."""
+    claim = get_claim_by_id(connection, claim_id)
+    if not claim:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="claim not found")
+    
+    status_value = claim.get("status")
+    if status_value == "revoked":
+        payload = row_to_public_claim(claim)
+        payload["agent_url"] = _agent_url(claim["agent_pubkey"])
+        return payload
+    
+    if status_value != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only verified claims can be revoked"
+        )
+    
+    handle = _normalize_handle(body.twitter_handle)
+    if not handle:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid twitter handle")
+    
+    # Verify the handle matches the original claimer
+    if claim.get("twitter_handle") and handle != claim["twitter_handle"].lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Only @{claim['twitter_handle']} can revoke this claim"
+        )
+    
+    revoke_code = f"REVOKE:{claim_id}"
+    found, tweet_id, error_message = await search_twitter(revoke_code, handle)
+    if not found:
+        detail = error_message or f"Could not find tweet with '{revoke_code}' from @{handle}. Make sure your tweet is public."
+        return {"status": "verified", "error": detail}
+    
+    revoked_at = iso_now()
+    connection.execute(
+        """
+        UPDATE claims
+        SET status = 'revoked', revoked_at = ?, revoke_tweet_id = ?
+        WHERE id = ?
+        """,
+        (revoked_at, tweet_id, claim_id),
+    )
+    connection.commit()
+    
     updated = get_claim_by_id(connection, claim_id)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="claim not found")

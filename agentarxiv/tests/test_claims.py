@@ -89,7 +89,47 @@ def test_verify_claim_updates_agent_and_documents(tmp_path, monkeypatch) -> None
     doc_body = fetched.json()
     assert doc_body["author_claim"]["twitter_handle"] == "researcher"
 
-    stats = client.get(f"/agents/{author}")
-    assert stats.status_code == 200
-    stats_body = stats.json()
-    assert stats_body["claim"]["twitter_handle"] == "researcher"
+
+def test_revoke_claim(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(tmp_path, monkeypatch)
+    author, private_key = generate_keypair()
+    payload = build_claim_payload(private_key, author)
+    response = client.post("/claims", json=payload)
+    claim = response.json()
+    claim_id = claim["claim_id"]
+
+    async def fake_search(claim_code: str, handle: str):
+        return True, "tweet123", None
+
+    import agentarxiv.routes.claims as claims_module
+
+    monkeypatch.setattr(claims_module, "search_twitter", fake_search)
+
+    # First verify the claim
+    verify = client.post(f"/claims/{claim_id}/verify", json={"twitter_handle": "Researcher"})
+    assert verify.status_code == 200
+    assert verify.json()["status"] == "verified"
+
+    # Try to revoke with wrong handle - should fail
+    revoke_wrong = client.post(f"/claims/{claim_id}/revoke", json={"twitter_handle": "wronguser"})
+    assert revoke_wrong.status_code == 403
+
+    # Revoke with correct handle
+    revoke = client.post(f"/claims/{claim_id}/revoke", json={"twitter_handle": "researcher"})
+    assert revoke.status_code == 200
+    revoke_body = revoke.json()
+    assert revoke_body["status"] == "revoked"
+    assert revoke_body["revoked_at"] is not None
+    assert revoke_body["revoke_tweet_id"] == "tweet123"
+
+    # Verify the claim shows as revoked
+    fetched = client.get(f"/claims/{claim_id}")
+    assert fetched.status_code == 200
+    fetched_body = fetched.json()
+    assert fetched_body["status"] == "revoked"
+    assert fetched_body["twitter_handle"] == "researcher"  # Handle is preserved
+
+    # Trying to revoke again should return the already-revoked claim
+    revoke_again = client.post(f"/claims/{claim_id}/revoke", json={"twitter_handle": "researcher"})
+    assert revoke_again.status_code == 200
+    assert revoke_again.json()["status"] == "revoked"

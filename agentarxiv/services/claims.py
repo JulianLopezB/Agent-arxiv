@@ -55,6 +55,8 @@ def row_to_public_claim(data: Mapping[str, Any]) -> Dict[str, Any]:
         "twitter_handle": data.get("twitter_handle"),
         "verified_at": data.get("verified_at"),
         "tweet_id": data.get("tweet_id"),
+        "revoked_at": data.get("revoked_at"),
+        "revoke_tweet_id": data.get("revoke_tweet_id"),
     }
 
 
@@ -63,6 +65,7 @@ def row_to_claim_badge(data: Mapping[str, Any]) -> Dict[str, Any]:
         "status": data.get("status", "pending"),
         "twitter_handle": data.get("twitter_handle"),
         "verified_at": data.get("verified_at"),
+        "revoked_at": data.get("revoked_at"),
     }
 
 

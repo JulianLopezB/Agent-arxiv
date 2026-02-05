@@ -70,3 +70,15 @@ export async function verifyClaimRequest(claimId: string, twitterHandle: string)
   }
   return res.json();
 }
+
+export async function revokeClaimRequest(claimId: string, twitterHandle: string): Promise<ClaimVerifyResponse> {
+  const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}/revoke`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ twitter_handle: twitterHandle }),
+  });
+  if (!res.ok) {
+    throw new Error(`Revocation error (${res.status})`);
+  }
+  return res.json();
+}
