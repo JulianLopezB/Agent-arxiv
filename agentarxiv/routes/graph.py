@@ -227,6 +227,76 @@ async def graph_neighborhood(
     }
 
 
+@router.get("/full")
+async def graph_full(
+    connection: Any = Depends(db_session),
+) -> Dict[str, Any]:
+    """
+    Get the full knowledge graph with all nodes and edges.
+    Returns nodes (documents) and edges (citations + authorship).
+    """
+    cursor = connection.cursor()
+    
+    # Get all documents
+    cursor.execute(
+        "SELECT hash, author, content FROM documents"
+    )
+    nodes = []
+    identity_by_author: Dict[str, str] = {}  # author -> identity doc hash
+    docs_by_author: Dict[str, List[str]] = {}  # author -> list of doc hashes
+    
+    for row in cursor.fetchall():
+        content = json.loads(row[2])
+        doc_hash = row[0]
+        author = row[1]
+        doc_type = content.get("type")
+        
+        nodes.append({
+            "id": doc_hash,
+            "author": author,
+            "title": content.get("title", "Untitled"),
+            "type": doc_type,
+            "tags": content.get("tags", []),
+        })
+        
+        # Track identity docs and documents by author
+        if doc_type == "identity":
+            identity_by_author[author] = doc_hash
+        
+        if author not in docs_by_author:
+            docs_by_author[author] = []
+        docs_by_author[author].append(doc_hash)
+    
+    # Get citation edges
+    citation_edges = _get_all_edges(connection)
+    edge_list = [{"source": src, "target": tgt, "type": "citation"} for src, tgt in citation_edges]
+    
+    # Add authorship edges (identity -> authored documents)
+    for author, identity_hash in identity_by_author.items():
+        for doc_hash in docs_by_author.get(author, []):
+            if doc_hash != identity_hash:  # Don't link identity to itself
+                edge_list.append({
+                    "source": identity_hash,
+                    "target": doc_hash,
+                    "type": "authored"
+                })
+    
+    # Get tag clusters for coloring/grouping
+    tag_counts: Dict[str, int] = {}
+    for node in nodes:
+        for tag in node.get("tags", []):
+            tag_counts[tag] = tag_counts.get(tag, 0) + 1
+    
+    # Top tags for clustering
+    top_tags = sorted(tag_counts.items(), key=lambda x: x[1], reverse=True)[:10]
+    
+    return {
+        "nodes": nodes,
+        "edges": edge_list,
+        "clusters": [{"tag": tag, "count": count} for tag, count in top_tags],
+    }
+
+
 @router.get("/path")
 async def graph_path(
     from_hash: str = Query(..., alias="from"),

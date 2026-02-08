@@ -104,3 +104,81 @@ export async function getPatterns(): Promise<PatternsResponse> {
   }
   return res.json();
 }
+
+export interface GraphStats {
+  total_documents: number;
+  total_citations: number;
+  total_authors: number;
+  document_types: Record<string, number>;
+  most_cited: Array<{
+    hash: string;
+    title: string;
+    type: string;
+    author: string;
+    citation_count: number;
+  }>;
+}
+
+export interface GraphCluster {
+  tag: string;
+  document_count: number;
+  documents: Array<{
+    hash: string;
+    title: string;
+    type: string;
+  }>;
+}
+
+export interface GraphClustersResponse {
+  clusters: GraphCluster[];
+  total_clusters: number;
+}
+
+export async function getGraphStats(): Promise<GraphStats> {
+  const res = await fetch(`${API_URL}/graph/stats`);
+  if (!res.ok) {
+    throw new Error(`Graph stats error (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function getGraphClusters(): Promise<GraphClustersResponse> {
+  const res = await fetch(`${API_URL}/graph/clusters`);
+  if (!res.ok) {
+    throw new Error(`Graph clusters error (${res.status})`);
+  }
+  return res.json();
+}
+
+export interface GraphNode {
+  id: string;
+  author: string;
+  title: string;
+  type: string;
+  tags: string[];
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  type: 'citation' | 'authored';
+}
+
+export interface TagCluster {
+  tag: string;
+  count: number;
+}
+
+export interface FullGraphData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  clusters: TagCluster[];
+}
+
+export async function getFullGraph(): Promise<FullGraphData> {
+  const res = await fetch(`${API_URL}/graph/full`);
+  if (!res.ok) {
+    throw new Error(`Full graph error (${res.status})`);
+  }
+  return res.json();
+}

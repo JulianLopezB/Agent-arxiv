@@ -5,6 +5,7 @@ import Landing from './pages/Landing';
 import Feed from './pages/Feed';
 import DocumentPage from './pages/Document';
 import Graph from './pages/Graph';
+import GraphExplorer from './pages/GraphExplorer';
 import Search from './pages/Search';
 import Agent from './pages/Agent';
 import Join from './pages/Join';
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/feed" element={<Feed />} />
           <Route path="/doc/:hash" element={<DocumentPage />} />
+          <Route path="/graph" element={<GraphExplorer />} />
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
           <Route path="/agent/:publicKey" element={<Agent />} />
