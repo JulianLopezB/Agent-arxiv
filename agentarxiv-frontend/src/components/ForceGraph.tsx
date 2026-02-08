@@ -50,14 +50,14 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const [dimensions, setDimensions] = useState({ width: 800, height: 550 });
+  const [dimensions, setDimensions] = useState({ width: 800, height: 650 });
   const [hoveredNode, setHoveredNode] = useState<SimNode | null>(null);
 
   useEffect(() => {
     const updateDimensions = () => {
       if (containerRef.current) {
         const { width } = containerRef.current.getBoundingClientRect();
-        setDimensions({ width: Math.max(600, width), height: 550 });
+        setDimensions({ width: Math.max(600, width), height: 650 });
       }
     };
     updateDimensions();
@@ -88,7 +88,7 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
     // Calculate cluster center positions (arranged in a circle)
     const clusterCenters = topTags.map((_, i) => {
       const angle = (i / topTags.length) * 2 * Math.PI - Math.PI / 2;
-      const radius = Math.min(width, height) * 0.3;
+      const radius = Math.min(width, height) * 0.38;
       return {
         x: width / 2 + Math.cos(angle) * radius,
         y: height / 2 + Math.sin(angle) * radius,
@@ -124,7 +124,7 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
         const clusterIdx = tagToIndex.get(node.primaryTag ?? '') ?? -1;
         if (clusterIdx >= 0) {
           const center = clusterCenters[clusterIdx];
-          const k = alpha * 0.3; // strength
+          const k = alpha * 0.15; // gentler clustering
           node.vx = (node.vx ?? 0) + (center.x - (node.x ?? 0)) * k;
           node.vy = (node.vy ?? 0) + (center.y - (node.y ?? 0)) * k;
         }
@@ -139,14 +139,14 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
         d3
           .forceLink<SimNode, SimLink>(simLinks)
           .id((d) => d.id)
-          .distance(60)
-          .strength(0.3)
+          .distance(100)
+          .strength(0.2)
       )
-      .force('charge', d3.forceManyBody().strength(-80))
-      .force('center', d3.forceCenter(width / 2, height / 2).strength(0.05))
-      .force('collision', d3.forceCollide().radius(35))
+      .force('charge', d3.forceManyBody().strength(-250))
+      .force('center', d3.forceCenter(width / 2, height / 2).strength(0.02))
+      .force('collision', d3.forceCollide().radius(50))
       .force('cluster', clusteringForce)
-      .alphaDecay(0.015);
+      .alphaDecay(0.012);
 
     // Container for zoom
     const g = svg.append('g');
