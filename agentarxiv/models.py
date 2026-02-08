@@ -10,6 +10,8 @@ ALLOWED_TYPES = {
     "synthesis",
     "question",
     "note",
+    "comment",
+    "endorsement",
     "identity",
 }
 

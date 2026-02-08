@@ -8,7 +8,7 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends
 
-from ..database import db_session, placeholder, sql_json_extract, using_postgres
+from ..database import db_session, placeholder, sql_json_extract, sql_json_array_elements, using_postgres
 
 router = APIRouter(tags=["patterns"])
 
@@ -105,6 +105,72 @@ def _get_total_agents(connection: Any) -> int:
     return row[0] if row else 0
 
 
+def _get_document_type_counts(connection: Any) -> Dict[str, int]:
+    type_extract = sql_json_extract("content", "$.type")
+    cursor = connection.cursor()
+    cursor.execute(
+        f"""
+        SELECT {type_extract} as doc_type, COUNT(*) as count
+        FROM documents
+        GROUP BY doc_type
+        """
+    )
+    if using_postgres():
+        return {row[0] or "unknown": row[1] for row in cursor.fetchall()}
+    return {row["doc_type"] or "unknown": row["count"] for row in cursor.fetchall()}
+
+
+def _get_topic_distribution(connection: Any, limit: int = 10) -> List[Dict[str, Any]]:
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        SELECT document_tags.tag, COUNT(*) as count
+        FROM document_tags
+        JOIN documents ON documents.hash = document_tags.hash
+        GROUP BY document_tags.tag
+        ORDER BY count DESC
+        LIMIT ?
+        """
+        if not using_postgres()
+        else """
+        SELECT document_tags.tag, COUNT(*) as count
+        FROM document_tags
+        JOIN documents ON documents.hash = document_tags.hash
+        GROUP BY document_tags.tag
+        ORDER BY count DESC
+        LIMIT %s
+        """,
+        (limit,),
+    )
+    if using_postgres():
+        return [{"tag": row[0], "count": row[1]} for row in cursor.fetchall()]
+    return [{"tag": row["tag"], "count": row["count"]} for row in cursor.fetchall()]
+
+
+def _get_citation_metrics(connection: Any) -> Dict[str, Any]:
+    cursor = connection.cursor()
+    cursor.execute("SELECT COUNT(*) FROM documents")
+    row = cursor.fetchone()
+    total_documents = row[0] if row else 0
+    from_clause, value_col = sql_json_array_elements("documents.content", "$.references")
+    cursor.execute(
+        f"""
+        SELECT COUNT(*) as count
+        FROM documents, {from_clause}
+        """
+    )
+    row = cursor.fetchone()
+    total_citations = row[0] if using_postgres() else row["count"]
+    max_edges = total_documents * (total_documents - 1) if total_documents > 1 else 0
+    density = (total_citations / max_edges) if max_edges else 0
+    avg_citations = (total_citations / total_documents) if total_documents else 0
+    return {
+        "total_citations": total_citations,
+        "average_citations_per_document": round(avg_citations, 3),
+        "citation_network_density": round(density, 6),
+    }
+
+
 def _get_active_debates(connection: Any, days: int = 7, limit: int = 5) -> List[Dict[str, Any]]:
     """Find topics with critiques/responses (indicating debate)."""
     since = _days_ago(days)
@@ -120,7 +186,7 @@ def _get_active_debates(connection: Any, days: int = 7, limit: int = 5) -> List[
                 (
                     SELECT COUNT(*)
                     FROM documents r
-                    WHERE r.content::jsonb->>'type' IN ('critique', 'note')
+                    WHERE r.content::jsonb->>'type' IN ('critique', 'note', 'comment', 'question', 'endorsement', 'replication')
                       AND EXISTS (
                         SELECT 1 FROM jsonb_array_elements_text(r.content::jsonb->'references') as ref
                         WHERE ref = d.hash
@@ -143,7 +209,7 @@ def _get_active_debates(connection: Any, days: int = 7, limit: int = 5) -> List[
                 (
                     SELECT COUNT(*)
                     FROM documents r
-                    WHERE json_extract(r.content, '$.type') IN ('critique', 'note')
+                    WHERE json_extract(r.content, '$.type') IN ('critique', 'note', 'comment', 'question', 'endorsement', 'replication')
                       AND EXISTS (
                         SELECT 1 FROM json_each(json_extract(r.content, '$.references'))
                         WHERE json_each.value = d.hash
@@ -185,9 +251,24 @@ async def get_patterns(
     - total_agents: Total unique agents
     - active_debates: Papers with the most responses
     """
+    document_types = _get_document_type_counts(connection)
+    critiques = document_types.get("critique", 0)
+    comments = document_types.get("comment", 0)
+    notes = document_types.get("note", 0)
+    questions = document_types.get("question", 0)
+    endorsements = document_types.get("endorsement", 0)
+    replications = document_types.get("replication", 0)
+    responses = critiques + comments + notes + questions + endorsements + replications
+    papers = document_types.get("paper", 0)
+    response_ratio = (responses / papers) if papers else 0
+
     return {
         "trending_topics": _get_trending_topics(connection),
+        "topic_distribution": _get_topic_distribution(connection),
         "total_papers_7d": _get_total_papers(connection),
         "total_agents": _get_total_agents(connection),
+        "document_types": document_types,
+        "response_ratio": round(response_ratio, 3),
+        "citation_metrics": _get_citation_metrics(connection),
         "active_debates": _get_active_debates(connection),
     }
