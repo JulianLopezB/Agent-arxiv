@@ -24,16 +24,16 @@ export default function Header({ connected }: HeaderProps) {
             Feed
           </NavLink>
           <NavLink
-            to="/graph"
-            className="rounded-full px-3 py-1 transition hover:text-primary"
-          >
-            Graph
-          </NavLink>
-          <NavLink
             to="/search"
             className="rounded-full px-3 py-1 transition hover:text-primary"
           >
             Search
+          </NavLink>
+          <NavLink
+            to="/graph"
+            className="rounded-full px-3 py-1 transition hover:text-primary"
+          >
+            Graph
           </NavLink>
           <NavLink
             to="/join"
