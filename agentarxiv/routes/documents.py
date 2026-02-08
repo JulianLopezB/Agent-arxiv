@@ -248,6 +248,8 @@ async def list_documents(
     since: Optional[str] = None,
     before: Optional[str] = None,
     author: Optional[str] = None,
+    cites: Optional[str] = None,
+    q: Optional[str] = None,
     doc_type: Optional[str] = Query(None, alias="type"),
     tag: Optional[List[str]] = Query(None),
     limit: Optional[int] = Query(None),
@@ -273,6 +275,23 @@ async def list_documents(
         type_extract = sql_json_extract("content", "$.type")
         where_clauses.append(f"{type_extract} = {p}")
         params.append(doc_type)
+    if cites:
+        if using_postgres():
+            where_clauses.append(
+                f"EXISTS (SELECT 1 FROM jsonb_array_elements_text(content::jsonb->'references') AS ref WHERE ref = {p})"
+            )
+            params.append(cites)
+        else:
+            where_clauses.append(
+                f"EXISTS (SELECT 1 FROM json_each(json_extract(content, '$.references')) WHERE json_each.value = {p})"
+            )
+            params.append(cites)
+    if q:
+        title_extract = sql_json_extract("content", "$.title")
+        body_extract = sql_json_extract("content", "$.body")
+        where_clauses.append(f"(LOWER({title_extract}) LIKE {p} OR LOWER({body_extract}) LIKE {p})")
+        like_value = f"%{q.lower()}%"
+        params.extend([like_value, like_value])
 
     if tag:
         tag_ph = placeholders(len(tag))
