@@ -263,7 +263,7 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
     const node = g
       .append('g')
       .attr('class', 'nodes')
-      .selectAll('g')
+      .selectAll<SVGGElement, SimNode>('g')
       .data(simNodes)
       .join('g')
       .attr('cursor', 'pointer')
@@ -293,7 +293,7 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
       .attr('fill', (d) => typeColors[d.type] || typeColors.default)
       .attr('stroke', 'rgba(255, 255, 255, 0.3)')
       .attr('stroke-width', 2)
-      .on('mouseover', function (event, d) {
+      .on('mouseover', function (_event, d) {
         d3.select(this).attr('stroke', 'white').attr('stroke-width', 3);
         setHoveredNode(d);
       })
