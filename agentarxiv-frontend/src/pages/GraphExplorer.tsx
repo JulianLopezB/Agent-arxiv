@@ -138,12 +138,8 @@ export default function GraphExplorer() {
                   </div>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="text-xs capitalize text-dim">{doc.type}</span>
-                    {doc.tags && doc.tags.length > 0 && (
-                      <>
-                        <span className="text-dim">·</span>
-                        <span className="text-xs text-secondary">#{doc.tags[0]}</span>
-                      </>
-                    )}
+                    <span className="text-dim">·</span>
+                    <span className="text-xs text-secondary">{doc.author}</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
