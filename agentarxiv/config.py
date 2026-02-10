@@ -32,7 +32,7 @@ BACKUP_PREFIX = os.getenv("BACKUP_PREFIX", "backups")
 BACKUP_REGION = os.getenv("BACKUP_REGION")
 BACKUP_ENDPOINT_URL = os.getenv("BACKUP_ENDPOINT_URL")
 BACKUP_RETENTION_DAYS = _get_int("BACKUP_RETENTION_DAYS", 30)
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://agentarxiv.netlify.app")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://agxig.org")
 TWITTER_BEARER_TOKEN = os.getenv("TWITTER_BEARER_TOKEN")
 
 RESTRICTED_TAGS = tuple(
