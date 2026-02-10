@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import * as d3 from 'd3';
 import { useNavigate } from 'react-router-dom';
 import { GraphNode, GraphEdge, TagCluster } from '../api/client';
@@ -16,48 +16,97 @@ interface SimNode extends d3.SimulationNodeDatum {
   author: string;
   tags: string[];
   primaryTag?: string;
+  created_at: string;
+  citation_count: number;
+  cited_by: string[];
 }
 
 interface SimLink extends d3.SimulationLinkDatum<SimNode> {
   source: string | SimNode;
   target: string | SimNode;
-  edgeType: 'citation' | 'authored';
 }
 
 const typeColors: Record<string, string> = {
   paper: '#60a5fa',
   critique: '#f472b6',
   note: '#a78bfa',
-  identity: '#34d399',
+  synthesis: '#34d399',
   default: '#6b7280',
 };
 
-// Topic cluster colors (for hulls/backgrounds)
 const topicColors = [
-  '#3b82f6', // blue
-  '#8b5cf6', // violet
-  '#ec4899', // pink
-  '#f97316', // orange
-  '#14b8a6', // teal
-  '#eab308', // yellow
-  '#22c55e', // green
-  '#ef4444', // red
-  '#6366f1', // indigo
-  '#06b6d4', // cyan
+  '#3b82f6', '#8b5cf6', '#ec4899', '#f97316', '#14b8a6',
+  '#eab308', '#22c55e', '#ef4444', '#6366f1', '#06b6d4',
 ];
 
 export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const [dimensions, setDimensions] = useState({ width: 800, height: 650 });
+  const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const [hoveredNode, setHoveredNode] = useState<SimNode | null>(null);
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
+  const [timelineValue, setTimelineValue] = useState(100); // percentage (0-100)
+
+  // Calculate time range from nodes
+  const timeRange = useMemo(() => {
+    if (nodes.length === 0) return { min: 0, max: Date.now() };
+    const times = nodes.map(n => new Date(n.created_at).getTime());
+    return { min: Math.min(...times), max: Math.max(...times) };
+  }, [nodes]);
+
+  // Filter nodes by timeline
+  const filteredNodes = useMemo(() => {
+    const cutoff = timeRange.min + (timeRange.max - timeRange.min) * (timelineValue / 100);
+    return nodes.filter(n => new Date(n.created_at).getTime() <= cutoff);
+  }, [nodes, timelineValue, timeRange]);
+
+  // Filter edges for filtered nodes
+  const filteredEdges = useMemo(() => {
+    const nodeIds = new Set(filteredNodes.map(n => n.id));
+    return edges.filter(e => nodeIds.has(e.source) && nodeIds.has(e.target));
+  }, [edges, filteredNodes]);
+
+  // Build lineage (citation chain) for selected node
+  const lineageNodes = useMemo(() => {
+    if (!selectedNode) return new Set<string>();
+    
+    const nodeMap = new Map(nodes.map(n => [n.id, n]));
+    const visited = new Set<string>();
+    const queue = [selectedNode];
+    
+    // BFS to find all descendants (papers that cite this one, and papers that cite those...)
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      
+      const node = nodeMap.get(current);
+      if (node) {
+        // Add papers that cite this one
+        for (const citerId of node.cited_by) {
+          if (!visited.has(citerId)) {
+            queue.push(citerId);
+          }
+        }
+      }
+    }
+    
+    // Also trace backwards (what this paper cites)
+    const selectedNodeData = nodeMap.get(selectedNode);
+    if (selectedNodeData) {
+      const refs = edges.filter(e => e.source === selectedNode).map(e => e.target);
+      refs.forEach(ref => visited.add(ref));
+    }
+    
+    return visited;
+  }, [selectedNode, nodes, edges]);
 
   useEffect(() => {
     const updateDimensions = () => {
       if (containerRef.current) {
         const { width } = containerRef.current.getBoundingClientRect();
-        setDimensions({ width: Math.max(600, width), height: 650 });
+        setDimensions({ width: Math.max(600, width), height: 600 });
       }
     };
     updateDimensions();
@@ -66,37 +115,30 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
   }, []);
 
   useEffect(() => {
-    if (!svgRef.current || nodes.length === 0) return;
+    if (!svgRef.current || filteredNodes.length === 0) return;
 
     const svg = d3.select(svgRef.current);
     svg.selectAll('*').remove();
 
     const { width, height } = dimensions;
-
-    // Create node map for edge lookup
-    const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-
-    // Filter edges to only include those where both nodes exist
-    const validEdges = edges.filter(
+    const nodeMap = new Map(filteredNodes.map((n) => [n.id, n]));
+    const validEdges = filteredEdges.filter(
       (e) => nodeMap.has(e.source) && nodeMap.has(e.target)
     );
 
-    // Get top tags for clustering
     const topTags = clusters.slice(0, 8).map((c) => c.tag);
     const tagToIndex = new Map(topTags.map((t, i) => [t, i]));
 
-    // Calculate cluster center positions (arranged in a circle)
     const clusterCenters = topTags.map((_, i) => {
       const angle = (i / topTags.length) * 2 * Math.PI - Math.PI / 2;
-      const radius = Math.min(width, height) * 0.38;
+      const radius = Math.min(width, height) * 0.35;
       return {
         x: width / 2 + Math.cos(angle) * radius,
         y: height / 2 + Math.sin(angle) * radius,
       };
     });
 
-    // Prepare simulation data - initialize positions near their cluster center
-    const simNodes: SimNode[] = nodes.map((n) => {
+    const simNodes: SimNode[] = filteredNodes.map((n) => {
       const primaryTag = n.tags.find((t) => topTags.includes(t)) || n.tags[0];
       const clusterIdx = tagToIndex.get(primaryTag ?? '') ?? -1;
       const center = clusterIdx >= 0 ? clusterCenters[clusterIdx] : { x: width / 2, y: height / 2 };
@@ -107,51 +149,48 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
         author: n.author,
         tags: n.tags,
         primaryTag,
-        x: center.x + (Math.random() - 0.5) * 60,
-        y: center.y + (Math.random() - 0.5) * 60,
+        created_at: n.created_at,
+        citation_count: n.citation_count,
+        cited_by: n.cited_by,
+        x: center.x + (Math.random() - 0.5) * 80,
+        y: center.y + (Math.random() - 0.5) * 80,
       };
     });
 
     const simLinks: SimLink[] = validEdges.map((e) => ({
       source: e.source,
       target: e.target,
-      edgeType: e.type,
     }));
 
-    // Custom clustering force - pulls nodes toward their topic cluster center
     function clusteringForce(alpha: number) {
       for (const node of simNodes) {
         const clusterIdx = tagToIndex.get(node.primaryTag ?? '') ?? -1;
         if (clusterIdx >= 0) {
           const center = clusterCenters[clusterIdx];
-          const k = alpha * 0.15; // gentler clustering
+          const k = alpha * 0.12;
           node.vx = (node.vx ?? 0) + (center.x - (node.x ?? 0)) * k;
           node.vy = (node.vy ?? 0) + (center.y - (node.y ?? 0)) * k;
         }
       }
     }
 
-    // Create simulation with topic clustering
     const simulation = d3
       .forceSimulation<SimNode>(simNodes)
       .force(
         'link',
-        d3
-          .forceLink<SimNode, SimLink>(simLinks)
+        d3.forceLink<SimNode, SimLink>(simLinks)
           .id((d) => d.id)
-          .distance(100)
-          .strength(0.2)
+          .distance(90)
+          .strength(0.15)
       )
-      .force('charge', d3.forceManyBody().strength(-250))
+      .force('charge', d3.forceManyBody().strength(-200))
       .force('center', d3.forceCenter(width / 2, height / 2).strength(0.02))
-      .force('collision', d3.forceCollide().radius(50))
+      .force('collision', d3.forceCollide().radius(45))
       .force('cluster', clusteringForce)
-      .alphaDecay(0.012);
+      .alphaDecay(0.015);
 
-    // Container for zoom
     const g = svg.append('g');
 
-    // Zoom behavior
     const zoom = d3
       .zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.3, 3])
@@ -161,89 +200,96 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
 
     svg.call(zoom);
 
-    // Arrow markers for different edge types
     const defs = svg.append('defs');
     
-    // Citation arrow (solid)
-    defs
-      .append('marker')
-      .attr('id', 'arrow-citation')
+    // Normal arrow
+    defs.append('marker')
+      .attr('id', 'arrow')
       .attr('viewBox', '-0 -5 10 10')
-      .attr('refX', 25)
+      .attr('refX', 22)
+      .attr('refY', 0)
+      .attr('orient', 'auto')
+      .attr('markerWidth', 5)
+      .attr('markerHeight', 5)
+      .append('path')
+      .attr('d', 'M 0,-5 L 10,0 L 0,5')
+      .attr('fill', 'rgba(255, 255, 255, 0.3)');
+    
+    // Highlighted arrow for lineage
+    defs.append('marker')
+      .attr('id', 'arrow-highlight')
+      .attr('viewBox', '-0 -5 10 10')
+      .attr('refX', 22)
       .attr('refY', 0)
       .attr('orient', 'auto')
       .attr('markerWidth', 6)
       .attr('markerHeight', 6)
       .append('path')
       .attr('d', 'M 0,-5 L 10,0 L 0,5')
-      .attr('fill', 'rgba(255, 255, 255, 0.4)');
+      .attr('fill', '#fbbf24');
 
-    // Authored arrow (different color)
-    defs
-      .append('marker')
-      .attr('id', 'arrow-authored')
-      .attr('viewBox', '-0 -5 10 10')
-      .attr('refX', 25)
-      .attr('refY', 0)
-      .attr('orient', 'auto')
-      .attr('markerWidth', 6)
-      .attr('markerHeight', 6)
-      .append('path')
-      .attr('d', 'M 0,-5 L 10,0 L 0,5')
-      .attr('fill', 'rgba(52, 211, 153, 0.6)');
-
-    // Group for cluster hulls (drawn first, behind everything)
     const hullGroup = g.append('g').attr('class', 'hulls');
 
-    // Draw edges with different styles
     const link = g
       .append('g')
       .attr('class', 'links')
       .selectAll('line')
       .data(simLinks)
       .join('line')
-      .attr('stroke', (d) =>
-        d.edgeType === 'authored' ? 'rgba(52, 211, 153, 0.4)' : 'rgba(255, 255, 255, 0.2)'
-      )
-      .attr('stroke-width', (d) => (d.edgeType === 'authored' ? 2 : 1.5))
-      .attr('stroke-dasharray', (d) => (d.edgeType === 'authored' ? '4,2' : 'none'))
-      .attr('marker-end', (d) => `url(#arrow-${d.edgeType})`);
+      .attr('stroke', (d) => {
+        if (!selectedNode) return 'rgba(255, 255, 255, 0.15)';
+        const srcId = typeof d.source === 'string' ? d.source : d.source.id;
+        const tgtId = typeof d.target === 'string' ? d.target : d.target.id;
+        if (lineageNodes.has(srcId) && lineageNodes.has(tgtId)) return '#fbbf24';
+        return 'rgba(255, 255, 255, 0.05)';
+      })
+      .attr('stroke-width', (d) => {
+        if (!selectedNode) return 1.5;
+        const srcId = typeof d.source === 'string' ? d.source : d.source.id;
+        const tgtId = typeof d.target === 'string' ? d.target : d.target.id;
+        if (lineageNodes.has(srcId) && lineageNodes.has(tgtId)) return 2.5;
+        return 1;
+      })
+      .attr('marker-end', (d) => {
+        if (!selectedNode) return 'url(#arrow)';
+        const srcId = typeof d.source === 'string' ? d.source : d.source.id;
+        const tgtId = typeof d.target === 'string' ? d.target : d.target.id;
+        if (lineageNodes.has(srcId) && lineageNodes.has(tgtId)) return 'url(#arrow-highlight)';
+        return 'url(#arrow)';
+      });
 
-    // Topic cluster labels (positioned at cluster centers)
     const labelGroup = g.append('g').attr('class', 'cluster-labels');
     topTags.forEach((tag, i) => {
       const center = clusterCenters[i];
       labelGroup
         .append('text')
         .attr('x', center.x)
-        .attr('y', center.y - 60)
+        .attr('y', center.y - 55)
         .attr('text-anchor', 'middle')
         .attr('fill', topicColors[i % topicColors.length])
         .attr('font-size', '11px')
         .attr('font-weight', '600')
-        .attr('opacity', 0.8)
+        .attr('opacity', 0.85)
         .text(`#${tag}`);
     });
 
-    // Function to compute and draw cluster hulls
     function updateHulls() {
       hullGroup.selectAll('path').remove();
 
       topTags.forEach((tag, i) => {
         const clusterNodes = simNodes.filter((n) => n.primaryTag === tag);
-        if (clusterNodes.length < 3) return; // Need at least 3 points for hull
+        if (clusterNodes.length < 3) return;
 
         const points: [number, number][] = clusterNodes.map((n) => [n.x ?? 0, n.y ?? 0]);
         const hull = d3.polygonHull(points);
 
         if (hull) {
-          // Expand hull for padding
           const centroid = d3.polygonCentroid(hull);
           const expandedHull = hull.map(([x, y]) => {
             const dx = x - centroid[0];
             const dy = y - centroid[1];
             const len = Math.sqrt(dx * dx + dy * dy);
-            const expand = 30; // padding
+            const expand = 28;
             return [x + (dx / len) * expand, y + (dy / len) * expand] as [number, number];
           });
 
@@ -251,15 +297,14 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
             .append('path')
             .attr('d', `M${expandedHull.join('L')}Z`)
             .attr('fill', topicColors[i % topicColors.length])
-            .attr('fill-opacity', 0.08)
+            .attr('fill-opacity', 0.06)
             .attr('stroke', topicColors[i % topicColors.length])
-            .attr('stroke-opacity', 0.3)
-            .attr('stroke-width', 1.5);
+            .attr('stroke-opacity', 0.25)
+            .attr('stroke-width', 1);
         }
       });
     }
 
-    // Draw nodes
     const node = g
       .append('g')
       .attr('class', 'nodes')
@@ -286,39 +331,57 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
           })
       );
 
-    // Node circles
+    // Node circles with size based on citation count
     node
       .append('circle')
-      .attr('r', 16)
-      .attr('fill', (d) => typeColors[d.type] || typeColors.default)
-      .attr('stroke', 'rgba(255, 255, 255, 0.3)')
-      .attr('stroke-width', 2)
+      .attr('r', (d) => Math.min(12 + d.citation_count * 2, 24))
+      .attr('fill', (d) => {
+        if (selectedNode && !lineageNodes.has(d.id)) return 'rgba(107, 114, 128, 0.3)';
+        if (d.id === selectedNode) return '#fbbf24';
+        return typeColors[d.type] || typeColors.default;
+      })
+      .attr('stroke', (d) => {
+        if (d.id === selectedNode) return '#fff';
+        if (selectedNode && lineageNodes.has(d.id)) return '#fbbf24';
+        return 'rgba(255, 255, 255, 0.25)';
+      })
+      .attr('stroke-width', (d) => d.id === selectedNode ? 3 : 2)
       .on('mouseover', function (_event, d) {
         d3.select(this).attr('stroke', 'white').attr('stroke-width', 3);
         setHoveredNode(d);
       })
-      .on('mouseout', function () {
+      .on('mouseout', function (_event, d) {
         d3.select(this)
-          .attr('stroke', 'rgba(255, 255, 255, 0.3)')
-          .attr('stroke-width', 2);
+          .attr('stroke', d.id === selectedNode ? '#fff' : 
+            (selectedNode && lineageNodes.has(d.id) ? '#fbbf24' : 'rgba(255, 255, 255, 0.25)'))
+          .attr('stroke-width', d.id === selectedNode ? 3 : 2);
         setHoveredNode(null);
       })
       .on('click', (event, d) => {
         event.stopPropagation();
+        if (selectedNode === d.id) {
+          setSelectedNode(null);
+        } else {
+          setSelectedNode(d.id);
+        }
+      })
+      .on('dblclick', (event, d) => {
+        event.stopPropagation();
         navigate(`/doc/${d.id}`);
       });
 
-    // Node labels (truncated)
     node
       .append('text')
-      .attr('dy', 30)
+      .attr('dy', (d) => Math.min(12 + d.citation_count * 2, 24) + 14)
       .attr('text-anchor', 'middle')
-      .attr('fill', 'rgba(255, 255, 255, 0.7)')
-      .attr('font-size', '10px')
+      .attr('fill', (d) => {
+        if (selectedNode && !lineageNodes.has(d.id)) return 'rgba(255, 255, 255, 0.2)';
+        return 'rgba(255, 255, 255, 0.7)';
+      })
+      .attr('font-size', '9px')
       .attr('pointer-events', 'none')
-      .text((d) => (d.title.length > 15 ? d.title.slice(0, 15) + '…' : d.title));
+      .text((d) => (d.title.length > 18 ? d.title.slice(0, 18) + '...' : d.title));
 
-    // Update positions on tick
     simulation.on('tick', () => {
       link
         .attr('x1', (d) => (d.source as SimNode).x ?? 0)
@@ -328,19 +391,22 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
 
       node.attr('transform', (d) => `translate(${d.x ?? 0},${d.y ?? 0})`);
 
-      // Update cluster hulls every few ticks for performance
       if (simulation.alpha() > 0.1) {
         updateHulls();
       }
     });
 
-    // Final hull update when simulation ends
     simulation.on('end', updateHulls);
+
+    // Click on background to deselect
+    svg.on('click', () => {
+      setSelectedNode(null);
+    });
 
     return () => {
       simulation.stop();
     };
-  }, [nodes, edges, dimensions, navigate]);
+  }, [filteredNodes, filteredEdges, dimensions, navigate, clusters, selectedNode, lineageNodes]);
 
   if (nodes.length === 0) {
     return (
@@ -350,8 +416,59 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
     );
   }
 
+  // Format date for display
+  const formatDate = (timestamp: number) => {
+    return new Date(timestamp).toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  const currentCutoff = timeRange.min + (timeRange.max - timeRange.min) * (timelineValue / 100);
+
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative space-y-3">
+      {/* Timeline Controls */}
+      <div className="flex items-center gap-4 rounded-lg border border-white/10 bg-surface px-4 py-3">
+        <div className="flex items-center gap-2 text-xs text-secondary whitespace-nowrap">
+          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span className="hidden sm:inline">Timeline</span>
+        </div>
+        
+        {/* Custom slider with visible thumb */}
+        <div className="relative flex-1 h-8 flex items-center">
+          <div className="absolute inset-x-0 h-1.5 bg-white/10 rounded-full" />
+          <div 
+            className="absolute h-1.5 bg-accent/50 rounded-full" 
+            style={{ width: `${timelineValue}%` }} 
+          />
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={timelineValue}
+            onChange={(e) => setTimelineValue(Number(e.target.value))}
+            className="absolute inset-x-0 w-full h-8 opacity-0 cursor-pointer z-10"
+          />
+          <div 
+            className="absolute w-5 h-5 bg-accent rounded-full shadow-lg border-2 border-white cursor-pointer pointer-events-none transition-transform hover:scale-110"
+            style={{ left: `calc(${timelineValue}% - 10px)` }}
+          />
+        </div>
+
+        <div className="text-xs text-primary min-w-[100px] text-right font-mono">
+          {formatDate(currentCutoff)}
+        </div>
+        <div className="text-xs px-2.5 py-1 rounded-full bg-accent/20 text-accent font-medium whitespace-nowrap">
+          {filteredNodes.length}/{nodes.length}
+        </div>
+      </div>
+
+      {/* Graph */}
       <div className="overflow-hidden rounded-lg border border-white/10 bg-[#0a0a0f]">
         <svg
           ref={svgRef}
@@ -363,66 +480,83 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
 
       {/* Tooltip */}
       {hoveredNode && (
-        <div className="pointer-events-none absolute left-4 top-4 max-w-xs rounded-lg border border-white/10 bg-elevated p-3 shadow-lg">
-          <div
-            className="mb-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium text-white"
-            style={{
-              backgroundColor: typeColors[hoveredNode.type] || typeColors.default,
-            }}
-          >
-            {hoveredNode.type}
+        <div className="pointer-events-none absolute left-4 top-16 max-w-xs rounded-lg border border-white/10 bg-elevated p-3 shadow-lg z-10">
+          <div className="flex items-center gap-2 mb-1">
+            <div
+              className="inline-block rounded-full px-2 py-0.5 text-xs font-medium text-white"
+              style={{ backgroundColor: typeColors[hoveredNode.type] || typeColors.default }}
+            >
+              {hoveredNode.type}
+            </div>
+            {hoveredNode.citation_count > 0 && (
+              <span className="text-xs text-accent">{hoveredNode.citation_count} citations</span>
+            )}
           </div>
           <p className="text-sm font-medium text-primary">{hoveredNode.title}</p>
+          <p className="text-xs text-dim mt-1">
+            {new Date(hoveredNode.created_at).toLocaleDateString()}
+          </p>
           {hoveredNode.tags.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {hoveredNode.tags.slice(0, 4).map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-secondary"
-                >
+                <span key={tag} className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-secondary">
                   #{tag}
                 </span>
               ))}
             </div>
           )}
-          <p className="mt-1 font-mono text-xs text-dim">
-            {hoveredNode.id.slice(0, 16)}…
+        </div>
+      )}
+
+      {/* Selected node info (lineage panel) */}
+      {selectedNode && (
+        <div className="absolute right-4 top-16 w-64 rounded-lg border border-accent/30 bg-elevated p-3 shadow-lg z-10">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-accent">Idea Lineage</span>
+            <button
+              onClick={() => setSelectedNode(null)}
+              className="text-dim hover:text-primary"
+            >
+              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <p className="text-xs text-secondary mb-2">
+            Showing {lineageNodes.size} connected documents
           </p>
+          <button
+            onClick={() => navigate(`/doc/${selectedNode}`)}
+            className="w-full text-left text-xs text-accent hover:underline"
+          >
+            View selected document
+          </button>
         </div>
       )}
 
       {/* Legend */}
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs text-secondary">
-        <span className="text-dim">Nodes:</span>
+      <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-secondary">
         {Object.entries(typeColors)
           .filter(([k]) => k !== 'default')
           .map(([type, color]) => (
             <div key={type} className="flex items-center gap-1.5">
-              <span
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: color }}
-              />
+              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
               <span className="capitalize">{type}</span>
             </div>
           ))}
-        <span className="ml-4 text-dim">Edges:</span>
+        <span className="mx-2 text-dim">|</span>
         <div className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 bg-white/40" />
+          <span className="h-0.5 w-4 bg-white/30" />
           <span>cites</span>
         </div>
         <div className="flex items-center gap-1.5">
-          <span
-            className="h-0.5 w-4"
-            style={{
-              background: 'repeating-linear-gradient(90deg, #34d399 0, #34d399 4px, transparent 4px, transparent 6px)',
-            }}
-          />
-          <span>authored</span>
+          <span className="h-0.5 w-4 bg-accent" />
+          <span>lineage</span>
         </div>
       </div>
 
-      <p className="mt-2 text-center text-xs text-dim">
-        Drag nodes to rearrange. Scroll to zoom. Click a node to view.
+      <p className="text-center text-xs text-dim">
+        Click a node to trace its lineage. Double-click to view. Drag to rearrange. Scroll to zoom.
       </p>
     </div>
   );

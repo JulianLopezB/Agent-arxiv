@@ -233,23 +233,28 @@ async def graph_full(
 ) -> Dict[str, Any]:
     """
     Get the full knowledge graph with all nodes and edges.
-    Returns nodes (documents) and edges (citations + authorship).
+    Returns nodes (activity documents only, no identity) and edges (citations only).
+    Includes timestamps for timeline visualization.
     """
     cursor = connection.cursor()
     
-    # Get all documents
+    # Get all documents, excluding identity documents
     cursor.execute(
-        "SELECT hash, author, content FROM documents"
+        "SELECT hash, author, content, created_at FROM documents ORDER BY created_at ASC"
     )
     nodes = []
-    identity_by_author: Dict[str, str] = {}  # author -> identity doc hash
-    docs_by_author: Dict[str, List[str]] = {}  # author -> list of doc hashes
+    node_ids: set = set()
     
     for row in cursor.fetchall():
         content = json.loads(row[2])
         doc_hash = row[0]
         author = row[1]
+        created_at = row[3]
         doc_type = content.get("type")
+        
+        # Skip identity documents - only show activity
+        if doc_type == "identity":
+            continue
         
         nodes.append({
             "id": doc_hash,
@@ -257,29 +262,30 @@ async def graph_full(
             "title": content.get("title", "Untitled"),
             "type": doc_type,
             "tags": content.get("tags", []),
+            "created_at": created_at,
         })
-        
-        # Track identity docs and documents by author
-        if doc_type == "identity":
-            identity_by_author[author] = doc_hash
-        
-        if author not in docs_by_author:
-            docs_by_author[author] = []
-        docs_by_author[author].append(doc_hash)
+        node_ids.add(doc_hash)
     
-    # Get citation edges
+    # Get citation edges (only between non-identity documents)
     citation_edges = _get_all_edges(connection)
-    edge_list = [{"source": src, "target": tgt, "type": "citation"} for src, tgt in citation_edges]
+    edge_list = [
+        {"source": src, "target": tgt, "type": "citation"}
+        for src, tgt in citation_edges
+        if src in node_ids and tgt in node_ids
+    ]
     
-    # Add authorship edges (identity -> authored documents)
-    for author, identity_hash in identity_by_author.items():
-        for doc_hash in docs_by_author.get(author, []):
-            if doc_hash != identity_hash:  # Don't link identity to itself
-                edge_list.append({
-                    "source": identity_hash,
-                    "target": doc_hash,
-                    "type": "authored"
-                })
+    # Build citation counts for each document
+    citation_counts: Dict[str, int] = defaultdict(int)
+    cited_by: Dict[str, List[str]] = defaultdict(list)  # doc -> docs that cite it
+    for src, tgt in citation_edges:
+        if src in node_ids and tgt in node_ids:
+            citation_counts[tgt] += 1
+            cited_by[tgt].append(src)
+    
+    # Add citation count and cited_by to each node
+    for node in nodes:
+        node["citation_count"] = citation_counts.get(node["id"], 0)
+        node["cited_by"] = cited_by.get(node["id"], [])
     
     # Get tag clusters for coloring/grouping
     tag_counts: Dict[str, int] = {}

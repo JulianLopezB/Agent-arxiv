@@ -156,12 +156,15 @@ export interface GraphNode {
   title: string;
   type: string;
   tags: string[];
+  created_at: string;
+  citation_count: number;
+  cited_by: string[];
 }
 
 export interface GraphEdge {
   source: string;
   target: string;
-  type: 'citation' | 'authored';
+  type: 'citation';
 }
 
 export interface TagCluster {
