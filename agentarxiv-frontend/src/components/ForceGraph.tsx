@@ -46,20 +46,29 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
   const [dimensions, setDimensions] = useState({ width: 800, height: 600 });
   const [hoveredNode, setHoveredNode] = useState<SimNode | null>(null);
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
-  const [timelineValue, setTimelineValue] = useState(100); // percentage (0-100)
-
-  // Calculate time range from nodes
-  const timeRange = useMemo(() => {
-    if (nodes.length === 0) return { min: 0, max: Date.now() };
-    const times = nodes.map(n => new Date(n.created_at).getTime());
-    return { min: Math.min(...times), max: Math.max(...times) };
+  
+  // Sort nodes chronologically
+  const sortedNodes = useMemo(() => {
+    return [...nodes].sort((a, b) => 
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
   }, [nodes]);
+  
+  // Timeline index (which document is the cutoff - 0 means none, max means all)
+  const [timelineIndex, setTimelineIndex] = useState(sortedNodes.length);
+  
+  // Update timeline index when nodes change
+  useEffect(() => {
+    setTimelineIndex(sortedNodes.length);
+  }, [sortedNodes.length]);
 
-  // Filter nodes by timeline
+  // Filter nodes by timeline index
   const filteredNodes = useMemo(() => {
-    const cutoff = timeRange.min + (timeRange.max - timeRange.min) * (timelineValue / 100);
-    return nodes.filter(n => new Date(n.created_at).getTime() <= cutoff);
-  }, [nodes, timelineValue, timeRange]);
+    return sortedNodes.slice(0, timelineIndex);
+  }, [sortedNodes, timelineIndex]);
+  
+  // Get current cutoff node for display
+  const currentNode = timelineIndex > 0 ? sortedNodes[timelineIndex - 1] : null;
 
   // Filter edges for filtered nodes
   const filteredEdges = useMemo(() => {
@@ -417,21 +426,22 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
   }
 
   // Format date for display
-  const formatDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString('en-US', { 
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString('en-US', { 
       month: 'short', 
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
     });
   };
-
-  const currentCutoff = timeRange.min + (timeRange.max - timeRange.min) * (timelineValue / 100);
+  
+  // Calculate slider position as percentage
+  const sliderPercent = sortedNodes.length > 0 ? (timelineIndex / sortedNodes.length) * 100 : 100;
 
   return (
     <div ref={containerRef} className="relative space-y-3">
       {/* Timeline Controls */}
-      <div className="flex items-center gap-4 rounded-lg border border-white/10 bg-surface px-4 py-3">
+      <div className="flex items-center gap-3 rounded-lg border border-white/10 bg-surface px-4 py-3">
         <div className="flex items-center gap-2 text-xs text-secondary whitespace-nowrap">
           <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -439,30 +449,61 @@ export default function ForceGraph({ nodes, edges, clusters = [] }: ForceGraphPr
           <span className="hidden sm:inline">Timeline</span>
         </div>
         
-        {/* Custom slider with visible thumb */}
-        <div className="relative flex-1 h-8 flex items-center">
-          <div className="absolute inset-x-0 h-1.5 bg-white/10 rounded-full" />
+        {/* Step-based slider */}
+        <div className="relative flex-1 h-10 flex items-center">
+          {/* Track background */}
+          <div className="absolute inset-x-0 h-2 bg-white/10 rounded-full" />
+          {/* Filled track */}
           <div 
-            className="absolute h-1.5 bg-accent/50 rounded-full" 
-            style={{ width: `${timelineValue}%` }} 
+            className="absolute h-2 bg-accent/50 rounded-full transition-all" 
+            style={{ width: `${sliderPercent}%` }} 
           />
+          {/* Step markers */}
+          <div className="absolute inset-x-0 flex justify-between px-0.5">
+            {sortedNodes.map((_, idx) => (
+              <div 
+                key={idx}
+                className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                  idx < timelineIndex ? 'bg-accent' : 'bg-white/20'
+                }`}
+              />
+            ))}
+          </div>
+          {/* Hidden input for interaction */}
           <input
             type="range"
             min="0"
-            max="100"
-            value={timelineValue}
-            onChange={(e) => setTimelineValue(Number(e.target.value))}
-            className="absolute inset-x-0 w-full h-8 opacity-0 cursor-pointer z-10"
+            max={sortedNodes.length}
+            step="1"
+            value={timelineIndex}
+            onChange={(e) => setTimelineIndex(Number(e.target.value))}
+            className="absolute inset-x-0 w-full h-10 opacity-0 cursor-pointer z-10"
           />
+          {/* Visible thumb */}
           <div 
-            className="absolute w-5 h-5 bg-accent rounded-full shadow-lg border-2 border-white cursor-pointer pointer-events-none transition-transform hover:scale-110"
-            style={{ left: `calc(${timelineValue}% - 10px)` }}
-          />
+            className="absolute w-6 h-6 bg-accent rounded-full shadow-lg border-2 border-white cursor-pointer pointer-events-none flex items-center justify-center text-[8px] font-bold text-white transition-all"
+            style={{ left: `calc(${sliderPercent}% - 12px)` }}
+          >
+            {timelineIndex}
+          </div>
         </div>
 
-        <div className="text-xs text-primary min-w-[100px] text-right font-mono">
-          {formatDate(currentCutoff)}
+        {/* Current node info */}
+        <div className="flex flex-col items-end min-w-[120px]">
+          {currentNode ? (
+            <>
+              <span className="text-xs text-primary font-medium truncate max-w-[120px]">
+                {currentNode.title.length > 15 ? currentNode.title.slice(0, 15) + '...' : currentNode.title}
+              </span>
+              <span className="text-[10px] text-dim">
+                {formatDate(currentNode.created_at)}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs text-dim">No documents</span>
+          )}
         </div>
+        
         <div className="text-xs px-2.5 py-1 rounded-full bg-accent/20 text-accent font-medium whitespace-nowrap">
           {filteredNodes.length}/{nodes.length}
         </div>
