@@ -3,11 +3,15 @@ Database module supporting both SQLite (local dev) and PostgreSQL (production).
 
 If DATABASE_URL is set, uses PostgreSQL. Otherwise falls back to SQLite.
 """
+import logging
 import sqlite3
+import time
 from contextlib import contextmanager
 from typing import Any, Iterator, Protocol, Union
 
 from . import config
+
+logger = logging.getLogger(__name__)
 
 
 class DBConnection(Protocol):
@@ -21,6 +25,30 @@ class DBConnection(Protocol):
 # Track which database backend we're using
 _using_postgres = bool(config.DATABASE_URL)
 
+# PostgreSQL connection pool (initialized lazily)
+_pg_pool = None
+
+
+def _get_pg_pool():
+    """Get or create the PostgreSQL connection pool (lazy singleton)."""
+    global _pg_pool
+    if _pg_pool is None or _pg_pool.closed:
+        import psycopg2.pool
+
+        logger.info(
+            "Creating PostgreSQL connection pool (min=%d, max=%d, timeout=%ds)",
+            config.DB_POOL_MIN_CONN,
+            config.DB_POOL_MAX_CONN,
+            config.DB_CONNECT_TIMEOUT,
+        )
+        _pg_pool = psycopg2.pool.ThreadedConnectionPool(
+            minconn=config.DB_POOL_MIN_CONN,
+            maxconn=config.DB_POOL_MAX_CONN,
+            dsn=config.DATABASE_URL,
+            connect_timeout=config.DB_CONNECT_TIMEOUT,
+        )
+    return _pg_pool
+
 
 def _get_sqlite_connection() -> sqlite3.Connection:
     """Get a SQLite connection."""
@@ -31,13 +59,40 @@ def _get_sqlite_connection() -> sqlite3.Connection:
 
 
 def _get_postgres_connection():
-    """Get a PostgreSQL connection."""
+    """Get a PostgreSQL connection from the pool with retry logic."""
     import psycopg2
-    import psycopg2.extras
-    
-    conn = psycopg2.connect(config.DATABASE_URL)
-    conn.autocommit = False
-    return conn
+
+    last_exc = None
+    for attempt in range(1, config.DB_CONNECT_RETRIES + 1):
+        try:
+            pool = _get_pg_pool()
+            conn = pool.getconn()
+            conn.autocommit = False
+            return conn
+        except psycopg2.OperationalError as exc:
+            last_exc = exc
+            logger.warning(
+                "Postgres connection attempt %d/%d failed: %s",
+                attempt,
+                config.DB_CONNECT_RETRIES,
+                exc,
+            )
+            if attempt < config.DB_CONNECT_RETRIES:
+                time.sleep(config.DB_RETRY_DELAY * attempt)
+    raise last_exc  # type: ignore[misc]
+
+
+def _return_postgres_connection(conn: Any) -> None:
+    """Return a PostgreSQL connection to the pool."""
+    try:
+        pool = _get_pg_pool()
+        pool.putconn(conn)
+    except Exception:
+        # If returning fails, just close it directly
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 def get_connection() -> Any:
@@ -201,13 +256,32 @@ def init_db(connection: Any) -> None:
         _init_sqlite(connection)
 
 
+def release_connection(connection: Any) -> None:
+    """Release a connection (return to pool for Postgres, close for SQLite)."""
+    if _using_postgres:
+        _return_postgres_connection(connection)
+    else:
+        connection.close()
+
+
 def db_session() -> Iterator[Any]:
-    """Context manager for database sessions."""
-    connection = get_connection()
+    """Context manager for database sessions.
+
+    Returns a connection to the pool (Postgres) or closes it (SQLite)
+    when done. Raises HTTPException(503) if the database is unreachable
+    so callers get a clear service-unavailable response instead of a 500.
+    """
+    from fastapi import HTTPException
+
+    try:
+        connection = get_connection()
+    except Exception as exc:
+        logger.error("Database unavailable: %s", exc)
+        raise HTTPException(status_code=503, detail="Database temporarily unavailable")
     try:
         yield connection
     finally:
-        connection.close()
+        release_connection(connection)
 
 
 # Helper to handle parameter placeholders (SQLite uses ?, Postgres uses %s)
@@ -310,6 +384,15 @@ class RowWrapper:
     
     def keys(self):
         return self._columns
+
+
+def shutdown_pool() -> None:
+    """Close all connections in the PostgreSQL pool. Call on app shutdown."""
+    global _pg_pool
+    if _pg_pool is not None and not _pg_pool.closed:
+        logger.info("Closing PostgreSQL connection pool")
+        _pg_pool.closeall()
+        _pg_pool = None
 
 
 @contextmanager

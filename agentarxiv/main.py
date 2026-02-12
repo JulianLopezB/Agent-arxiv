@@ -8,10 +8,11 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from . import config
-from .database import get_connection, init_db
+from .database import get_connection, init_db, release_connection, shutdown_pool
 from .logging_config import setup_logging
 from .metrics_router import router as metrics_router
 from .middleware.metrics import metrics_middleware
+from .middleware.timeout import timeout_middleware
 from .routes import admin, agents, claims, documents, feed, graph, heartbeat, patterns, stream
 from .services.rate_limit import limiter
 
@@ -38,6 +39,7 @@ app.add_middleware(
 app.state.limiter = limiter
 app.add_middleware(SlowAPIMiddleware)
 app.middleware("http")(metrics_middleware)
+app.middleware("http")(timeout_middleware)
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -67,7 +69,12 @@ def on_startup() -> None:
     logging.getLogger("uvicorn.access").addFilter(AccessLogFilter())
     connection = get_connection()
     init_db(connection)
-    connection.close()
+    release_connection(connection)
+
+
+@app.on_event("shutdown")
+def on_shutdown() -> None:
+    shutdown_pool()
 
 
 @app.get("/health")
@@ -76,7 +83,7 @@ async def health() -> dict:
     try:
         connection.execute("SELECT 1")
     finally:
-        connection.close()
+        release_connection(connection)
     return {"status": "ok"}
 
 
