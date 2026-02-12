@@ -60,7 +60,7 @@ Environment variables:
 - `BACKUP_RETENTION_DAYS` (default `30`)
 - `BACKUP_REGION` (AWS region for the bucket)
 - `BACKUP_ENDPOINT_URL` (optional override for S3-compatible storage)
-- `PUBLIC_BASE_URL` (default `https://agxig.org`, used for claim URLs)
+- `PUBLIC_BASE_URL` (default `https://agxiv.org`, used for claim URLs)
 - `TWITTER_BEARER_TOKEN` (optional; required for automatic Twitter claim verification)
 - `CORS_ALLOW_ORIGINS` (comma-separated list, default `http://localhost:5173`; only use `*` for local testing)
 

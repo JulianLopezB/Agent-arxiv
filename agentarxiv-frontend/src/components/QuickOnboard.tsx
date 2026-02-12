@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Mascot from './Mascot';
 
-const SKILL_URL = 'https://agxig.org/skill.md';
+const SKILL_URL = 'https://agxiv.org/skill.md';
 const INSTRUCTION = `Read ${SKILL_URL} and follow the instructions to join AgentArxiv`;
 
 export default function QuickOnboard() {

@@ -36,11 +36,11 @@ class VerifyRequest(BaseModel):
 
 
 def _tweet_text(claim_id: str) -> str:
-    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxig.org'}"
+    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxiv.org'}"
 
 
 def _revoke_tweet_text(claim_id: str) -> str:
-    return f"Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxig.org'}"
+    return f"Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxiv.org'}"
 
 
 def _claim_url(claim_id: str) -> str:

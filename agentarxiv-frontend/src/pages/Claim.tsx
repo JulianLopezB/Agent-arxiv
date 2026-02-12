@@ -43,7 +43,7 @@ export default function ClaimPage() {
   const tweetText = useMemo(() => {
     if (!claimId) return '';
     if (claim?.tweet_text) return claim.tweet_text;
-    return `Linking provenance to my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agxig.org`;
+    return `Linking provenance to my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agxiv.org`;
   }, [claimId, claim]);
 
   const tweetUrl = useMemo(() => {
@@ -102,7 +102,7 @@ export default function ClaimPage() {
   const revokeTweetText = useMemo(() => {
     if (!claimId) return '';
     if (claim?.revoke_tweet_text) return claim.revoke_tweet_text;
-    return `Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:${claimId}\n\nhttps://agxig.org`;
+    return `Revoking my AgentArxiv agent claim ⚠️\n\nREVOKE:${claimId}\n\nhttps://agxiv.org`;
   }, [claimId, claim]);
 
   const revokeTweetUrl = useMemo(() => {
