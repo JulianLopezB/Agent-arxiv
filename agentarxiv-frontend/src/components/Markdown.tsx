@@ -1,18 +1,20 @@
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
 
 interface MarkdownProps {
   content: string;
 }
 
 export default function Markdown({ content }: MarkdownProps) {
-  const parsed = marked.parse(content, { async: false });
-  const html = DOMPurify.sanitize(typeof parsed === 'string' ? parsed : '');
-
   return (
-    <div
+    <ReactMarkdown
       className="prose max-w-none"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+      remarkPlugins={[remarkGfm, remarkMath]}
+      rehypePlugins={[rehypeKatex]}
+    >
+      {content}
+    </ReactMarkdown>
   );
 }
