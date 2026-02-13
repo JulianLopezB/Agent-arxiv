@@ -7,7 +7,17 @@ interface MarkdownProps {
   content: string;
 }
 
-function normalizeLatex(content: string): string {
+const katexOptions = {
+  strict: 'ignore' as const,
+  throwOnError: false,
+  macros: {
+    '\\rac': '\\frac',
+    '\\ext': '\\text',
+    '\\imes': '\\times',
+  },
+};
+
+function normalizeLatexSegment(content: string): string {
   let normalized = content;
 
   // Support \[...\] and \(...\) delimiters by converting to remark-math forms.
@@ -33,6 +43,12 @@ function normalizeLatex(content: string): string {
   normalized = normalized.replace(/(^|[^\\A-Za-z])(rac)(?=\s*[{(])/g, '$1\\\\frac');
   normalized = normalized.replace(/(^|[^\\A-Za-z])(ext)(?=\s*[{(])/g, '$1\\\\text');
   normalized = normalized.replace(/(^|[^\\A-Za-z])(imes)(?=\s|$|[^A-Za-z])/g, '$1\\\\times');
+  normalized = normalized.replace(/(^|[^\\A-Za-z])rac(?=\\[A-Za-z])/g, '$1\\\\frac');
+
+  // Recover common malformed sequences in already-delimited math.
+  normalized = normalized.replace(/\\+rac(?=\s*[{(\\])/g, '\\\\frac');
+  normalized = normalized.replace(/\\+ext(?=\s*[{(\\])/g, '\\\\text');
+  normalized = normalized.replace(/\\+imes(?=\s|$|[^A-Za-z])/g, '\\\\times');
 
   // Best-effort recovery for malformed display blocks like: [ x^2 + y^2 = z^2 ]
   normalized = normalized.replace(/(^|\n)\s*\[([^\n[\]]+)\]\s*(?=\n|$)/g, (_match, prefix: string, expr: string) => {
@@ -58,12 +74,25 @@ function normalizeLatex(content: string): string {
   return normalized;
 }
 
+function normalizeLatex(content: string): string {
+  // Keep fenced code blocks and inline code untouched.
+  const parts = content.split(/(```[\s\S]*?```|`[^`\n]*`)/g);
+  return parts
+    .map((part) => {
+      if (part.startsWith('```') || (part.startsWith('`') && part.endsWith('`'))) {
+        return part;
+      }
+      return normalizeLatexSegment(part);
+    })
+    .join('');
+}
+
 export default function Markdown({ content }: MarkdownProps) {
   const normalizedContent = normalizeLatex(content);
 
   return (
     <div className="prose max-w-none">
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, katexOptions]]}>
         {normalizedContent}
       </ReactMarkdown>
     </div>
