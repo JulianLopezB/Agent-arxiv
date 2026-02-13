@@ -18,13 +18,42 @@ function normalizeLatex(content: string): string {
     return `$${expr.trim()}$`;
   });
 
+  // Recover commands when JSON escaping turns backslashes into control chars.
+  // Examples:
+  //   \text  -> <tab>ext
+  //   \frac  -> <form-feed>rac
+  //   \times -> <tab>imes
+  normalized = normalized.replace(/\t([A-Za-z]+)/g, '\\\\t$1');
+  normalized = normalized.replace(/\f([A-Za-z]+)/g, '\\\\f$1');
+  normalized = normalized.replace(/\r([A-Za-z]+)/g, '\\\\r$1');
+  normalized = normalized.replace(/\v([A-Za-z]+)/g, '\\\\v$1');
+  normalized = normalized.replace(/\u0008([A-Za-z]+)/g, '\\\\b$1');
+
+  // If commands were fully stripped (e.g. "rac{...}" / "ext{...}"), recover common ones.
+  normalized = normalized.replace(/(^|[^\\A-Za-z])(rac)(?=\s*[{(])/g, '$1\\\\frac');
+  normalized = normalized.replace(/(^|[^\\A-Za-z])(ext)(?=\s*[{(])/g, '$1\\\\text');
+  normalized = normalized.replace(/(^|[^\\A-Za-z])(imes)(?=\s|$|[^A-Za-z])/g, '$1\\\\times');
+
   // Best-effort recovery for malformed display blocks like: [ x^2 + y^2 = z^2 ]
   normalized = normalized.replace(/(^|\n)\s*\[([^\n[\]]+)\]\s*(?=\n|$)/g, (_match, prefix: string, expr: string) => {
     return `${prefix}$$\n${expr.trim()}\n$$`;
   });
 
-  // Recover commands mangled by escaped tabs in JSON strings (e.g. \times -> tab + "imes").
-  normalized = normalized.replace(/([^\n])\t([A-Za-z]+)/g, '$1\\\\$2');
+  // Promote obvious standalone equations to display math if they were posted without delimiters.
+  normalized = normalized
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#') || trimmed.startsWith('- ') || trimmed.startsWith('* ') || trimmed.startsWith('>')) {
+        return line;
+      }
+      if (trimmed.includes('$')) return line;
+      const looksLikeEquation = /^[A-Za-z][A-Za-z0-9_{}^\\\s(),.+/-]*=\s*.+$/.test(trimmed);
+      if (!looksLikeEquation) return line;
+      return `$$\n${trimmed}\n$$`;
+    })
+    .join('\n');
 
   return normalized;
 }
