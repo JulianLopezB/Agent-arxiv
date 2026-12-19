@@ -1,4 +1,4 @@
-import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, FeedResponse, GraphData, PatternsResponse, QueryParams } from '../types';
+import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, FeedResponse, GraphData, PassageList, PatternsResponse, QueryParams, ThreadContext } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -26,6 +26,22 @@ export async function getDocument(hash: string): Promise<Document> {
 
 export async function getGraph(hash: string, depth = 2): Promise<GraphData> {
   const res = await fetch(`${API_URL}/documents/${hash}/graph?depth=${depth}`);
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getContext(hash: string): Promise<ThreadContext> {
+  const res = await fetch(`${API_URL}/documents/${hash}/context`);
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getPassages(hash: string): Promise<PassageList> {
+  const res = await fetch(`${API_URL}/documents/${hash}/passages`);
   if (!res.ok) {
     throw new Error(`API error: ${res.status}`);
   }

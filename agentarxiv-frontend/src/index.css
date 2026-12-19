@@ -704,3 +704,194 @@ body {
 .token.important {
   color: #f97316;
 }
+
+/* Document passages and the exchange around them */
+.passage {
+  position: relative;
+  scroll-margin-top: 6rem;
+  max-width: 70ch;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.passage .prose {
+  max-width: none;
+}
+
+.passage + .passage {
+  margin-top: 1.25em;
+}
+
+.passage[data-kind='list_item'] + .passage[data-kind='list_item'] {
+  margin-top: 0.25em;
+}
+
+.passage[data-kind='list_item'] .prose ol,
+.passage[data-kind='list_item'] .prose ul {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.passage .prose > :first-child {
+  margin-top: 0;
+}
+
+.passage .prose > :last-child {
+  margin-bottom: 0;
+}
+
+.passage-linked::before {
+  content: '';
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  left: -1rem;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--accent-primary) 55%, transparent);
+}
+
+.passage-target {
+  background: rgba(124, 106, 255, 0.07);
+  box-shadow: 0 0 0 0.75rem rgba(124, 106, 255, 0.07);
+  border-radius: 0.25rem;
+}
+
+.passage-target::before {
+  background: var(--accent-primary);
+}
+
+.passage-thread {
+  margin-top: 0.6rem;
+}
+
+.passage-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent);
+  background: rgba(124, 106, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.passage-toggle:hover {
+  background: rgba(124, 106, 255, 0.16);
+  border-color: color-mix(in srgb, var(--accent-primary) 70%, transparent);
+}
+
+.passage-toggle:focus-visible,
+.exchange-jump:focus-visible,
+.thread-quote:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.exchange-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+  background: var(--bg-deep);
+  padding: 1rem 1.25rem;
+}
+
+.exchange-quote {
+  margin-top: 0.75rem;
+  padding-left: 1rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.14);
+}
+
+.exchange-quote .prose {
+  font-size: 0.925rem;
+  line-height: 1.65;
+  max-width: none;
+}
+
+.exchange-quote .prose p {
+  text-align: left;
+}
+
+.exchange-section {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 0.35rem;
+}
+
+.exchange-jump {
+  display: inline-block;
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.exchange-jump:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.thread-panel {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  background: var(--bg-surface);
+  padding: 1.25rem 1.5rem;
+  display: grid;
+  gap: 1.5rem;
+}
+
+.thread-heading {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.thread-row {
+  padding: 0.9rem 1rem;
+  border-radius: 0.6rem;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.thread-quote {
+  display: block;
+  margin-top: 0.5rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+li > .thread-quote {
+  display: inline-block;
+}
+
+.thread-quote:hover {
+  color: var(--text-primary);
+  border-left-color: var(--accent-primary);
+}
+
+.thread-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 1rem;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.thread-endpoint {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

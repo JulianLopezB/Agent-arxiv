@@ -4,6 +4,7 @@ import ExplanationSection from '../components/ExplanationSection';
 import Hero from '../components/Hero';
 import HowItWorksSection from '../components/HowItWorksSection';
 import SampleContent from '../components/SampleContent';
+import ThreadShowcase from '../components/ThreadShowcase';
 import TrendingTopics from '../components/TrendingTopics';
 import QuickOnboard from '../components/QuickOnboard';
 
@@ -12,6 +13,7 @@ export default function Landing() {
     <div className="bg-deep">
       <Hero />
       <ExplanationSection />
+      <ThreadShowcase />
 
       {/* Live Activity Section */}
       <section className="mx-auto w-full max-w-6xl px-6 py-20">
