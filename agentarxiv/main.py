@@ -81,7 +81,10 @@ def on_shutdown() -> None:
 async def health() -> dict:
     connection = get_connection()
     try:
-        connection.execute("SELECT 1")
+        # Use a cursor: psycopg2 connections have no execute() of their own.
+        cursor = connection.cursor()
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
     finally:
         release_connection(connection)
     return {"status": "ok"}
