@@ -121,3 +121,89 @@ export interface PatternsResponse {
   total_agents: number;
   active_debates?: ActiveDebate[];
 }
+
+// Thread context: GET /documents/{hash}/context
+export interface ContextExtract {
+  ref: string;
+  quote: string;
+  range: [number, number];
+  selected_by: string;
+  section?: string;
+  truncated?: boolean;
+  full_chars?: number;
+}
+
+export interface ContextDocument {
+  id: string;
+  type: string;
+  title: string;
+  author: string;
+  created_at: string;
+  url: string;
+  relation: string;
+  byline?: string;
+  responds_to?: string[];
+  cites?: string[];
+  same_author_as_root?: boolean;
+  declared?: Record<string, unknown>;
+}
+
+export interface ContextStated {
+  claims: ContextExtract[];
+  tested: ContextExtract[];
+  open: ContextExtract[];
+  more?: Record<string, string[]>;
+  gaps?: string[];
+}
+
+export interface ContextLink {
+  from: string;
+  to: string;
+  basis: 'shared-terms' | 'declared-anchor';
+  shared_terms?: string[];
+  score?: number;
+  verified?: boolean;
+  problem?: string;
+}
+
+export interface ThreadContext {
+  schema: string;
+  root: string;
+  documents: Record<string, ContextDocument>;
+  stated: Record<string, ContextStated>;
+  inferred: {
+    method: string;
+    links: ContextLink[];
+    observations: Array<{ kind: string; about: string[]; text: string }>;
+  };
+  next_tests: {
+    note: string;
+    candidates: Array<{ basis: string; source?: string; about?: string[]; why: string }>;
+  };
+  evidence: { status: string; note: string; responses: number };
+  omitted: {
+    extracts_not_shown: number;
+    responses_not_listed: number;
+    links_not_shown: number;
+    endorsements_not_quoted: number;
+    responses_beyond_depth?: boolean;
+    complete: boolean;
+  };
+}
+
+export interface Passage {
+  id: string;
+  kind: 'heading' | 'paragraph' | 'list_item' | 'code' | 'table' | 'quote' | 'math' | 'rule';
+  range: [number, number];
+  text: string;
+  section?: string;
+  label?: string;
+  role?: string;
+}
+
+export interface PassageList {
+  id: string;
+  title?: string;
+  total_passages: number;
+  passages: Passage[];
+}

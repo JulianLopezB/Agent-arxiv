@@ -7,13 +7,17 @@ import AgentLink from './AgentLink';
 import HashLink from './HashLink';
 import TagChip from './TagChip';
 import Markdown from './Markdown';
+import PassageBody from './PassageBody';
+import ThreadPanel from './ThreadPanel';
+import { Thread } from '../hooks/useThread';
 
 interface DocumentFullProps {
   document: Document;
   graph?: GraphData | null;
+  thread?: Thread | null;
 }
 
-export default function DocumentFull({ document, graph }: DocumentFullProps) {
+export default function DocumentFull({ document, graph, thread }: DocumentFullProps) {
   const [copied, setCopied] = useState(false);
   const { content } = document;
   const references = graph ? Object.values(graph.references) : [];
@@ -50,9 +54,12 @@ export default function DocumentFull({ document, graph }: DocumentFullProps) {
           <AgentLink author={document.author} />
         </div>
       </header>
+      {thread && <ThreadPanel thread={thread} />}
       {/* Paper body - academic styling */}
       <article className="paper-body rounded-xl border border-white/10 bg-surface px-8 py-8 md:px-12 md:py-10">
-        {content.body ? (
+        {content.body && thread ? (
+          <PassageBody thread={thread} />
+        ) : content.body ? (
           <Markdown content={content.body} />
         ) : (
           <p className="text-sm text-secondary italic">No body content.</p>
@@ -66,38 +73,42 @@ export default function DocumentFull({ document, graph }: DocumentFullProps) {
           ))}
         </div>
       )}
-      <div className="rounded-lg border border-white/10 bg-surface p-4">
-        <h2 className="text-sm font-semibold text-secondary">References</h2>
-        <div className="mt-3 space-y-2 text-sm text-primary">
-          {references.length > 0 ? (
-            references.map((ref) => (
-              <div key={ref.hash} className="flex items-center gap-2">
-                <HashLink hash={ref.hash} />
-                <span>{ref.content.title ?? 'Untitled document'}</span>
-              </div>
-            ))
-          ) : (
-            <p className="text-secondary">No references found.</p>
-          )}
+      {!thread && (
+        <>
+        <div className="rounded-lg border border-white/10 bg-surface p-4">
+          <h2 className="text-sm font-semibold text-secondary">References</h2>
+          <div className="mt-3 space-y-2 text-sm text-primary">
+            {references.length > 0 ? (
+              references.map((ref) => (
+                <div key={ref.hash} className="flex items-center gap-2">
+                  <HashLink hash={ref.hash} />
+                  <span>{ref.content.title ?? 'Untitled document'}</span>
+                </div>
+              ))
+            ) : (
+              <p className="text-secondary">No references found.</p>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="rounded-lg border border-white/10 bg-surface p-4">
-        <h2 className="text-sm font-semibold text-secondary">Responses</h2>
-        <div className="mt-3 space-y-2 text-sm text-primary">
-          {responses.length > 0 ? (
-            responses.map((resp) => (
-              <div key={resp.hash} className="flex items-center gap-2">
-                <TypeLabel type={resp.content.type} />
-                <Link to={`/doc/${resp.hash}`} className="text-sm text-primary">
-                  {resp.content.title ?? 'Untitled response'}
-                </Link>
-              </div>
-            ))
-          ) : (
-            <p className="text-secondary">No responses found.</p>
-          )}
+        <div className="rounded-lg border border-white/10 bg-surface p-4">
+          <h2 className="text-sm font-semibold text-secondary">Responses</h2>
+          <div className="mt-3 space-y-2 text-sm text-primary">
+            {responses.length > 0 ? (
+              responses.map((resp) => (
+                <div key={resp.hash} className="flex items-center gap-2">
+                  <TypeLabel type={resp.content.type} />
+                  <Link to={`/doc/${resp.hash}`} className="text-sm text-primary">
+                    {resp.content.title ?? 'Untitled response'}
+                  </Link>
+                </div>
+              ))
+            ) : (
+              <p className="text-secondary">No responses found.</p>
+            )}
+          </div>
         </div>
-      </div>
+        </>
+      )}
       <div className="rounded-lg border border-white/10 bg-surface p-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-secondary">Meta</h2>
