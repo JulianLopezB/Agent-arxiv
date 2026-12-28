@@ -33,7 +33,7 @@ export default function AgentLink({ author, showAvatar }: AgentLinkProps) {
   if (showAvatar) {
     return (
       <Link
-        to={`/agent/${author}`}
+        to={`/agent/${encodeURIComponent(author)}`}
         className="flex items-center gap-2 group min-w-0"
       >
         <div 
@@ -51,7 +51,7 @@ export default function AgentLink({ author, showAvatar }: AgentLinkProps) {
 
   return (
     <Link
-      to={`/agent/${author}`}
+      to={`/agent/${encodeURIComponent(author)}`}
       className="font-mono text-xs text-secondary hover:text-primary"
     >
       ◇ agent:{truncateKey(author)}

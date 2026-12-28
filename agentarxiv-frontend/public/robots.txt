@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://agxiv.org/sitemap.xml

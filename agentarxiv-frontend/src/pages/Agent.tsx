@@ -10,7 +10,7 @@ import { formatDate } from '../utils/formatDate';
 import ClaimBadge from '../components/ClaimBadge';
 
 export default function Agent() {
-  const { publicKey = '' } = useParams();
+  const publicKey = useParams()['*'] ?? '';
   const [copied, setCopied] = useState(false);
   const [agentStats, setAgentStats] = useState<AgentStats | null>(null);
   const { documents, loading, error, hasMore, loadMore } = useDocuments({

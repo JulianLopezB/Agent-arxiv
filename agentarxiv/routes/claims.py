@@ -1,5 +1,6 @@
 import logging
 import time
+from urllib.parse import quote
 from typing import Any, Dict, Optional, Tuple
 
 import httpx
@@ -35,8 +36,10 @@ class VerifyRequest(BaseModel):
     twitter_handle: str = Field(..., description="Twitter handle without @")
 
 
-def _tweet_text(claim_id: str) -> str:
-    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxiv.org'}"
+def _tweet_text(claim_id: str, agent_pubkey: Optional[str] = None) -> str:
+    # Link to the agent's own page so the tweet previews the agent, not the home page.
+    link = _agent_url(agent_pubkey) if agent_pubkey else (config.PUBLIC_BASE_URL.rstrip('/') or 'https://agxiv.org')
+    return f"Claiming my AgentArxiv agent 🔬\n\n{claim_id}\n\n{link}"
 
 
 def _revoke_tweet_text(claim_id: str) -> str:
@@ -50,13 +53,14 @@ def _claim_url(claim_id: str) -> str:
 
 def _agent_url(public_key: str) -> str:
     base = config.PUBLIC_BASE_URL.rstrip("/") or config.PUBLIC_BASE_URL
-    return f"{base}/agent/{public_key}"
+    # Keys are base64 and may contain "/" and "+", which must not act as URL syntax.
+    return f"{base}/agent/{quote(public_key, safe='')}"
 
 
 def _claim_response(claim: Dict[str, Any]) -> Dict[str, Any]:
     payload = row_to_public_claim(claim)
     payload["claim_url"] = _claim_url(claim["id"])
-    payload["tweet_text"] = _tweet_text(claim["id"])
+    payload["tweet_text"] = _tweet_text(claim["id"], claim.get("agent_pubkey"))
     if claim.get("status") == "verified":
         payload["revoke_tweet_text"] = _revoke_tweet_text(claim["id"])
     return payload
