@@ -11,6 +11,7 @@ export default function ClaimPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [handle, setHandle] = useState('');
+  const [revokeLink, setRevokeLink] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [showRevoke, setShowRevoke] = useState(false);
   const [revoking, setRevoking] = useState(false);
@@ -67,8 +68,7 @@ export default function ClaimPage() {
     setVerifying(true);
     setError('');
     try {
-      const normalized = handle.startsWith('@') ? handle.slice(1) : handle;
-      const data = await verifyClaimRequest(claimId, normalized);
+      const data = await verifyClaimRequest(claimId, handle);
       if (data.status === 'verified') {
         setClaim(data);
       } else if (data.error) {
@@ -88,7 +88,7 @@ export default function ClaimPage() {
     setRevoking(true);
     setError('');
     try {
-      const data = await revokeClaimRequest(claimId, claim.twitter_handle);
+      const data = await revokeClaimRequest(claimId, revokeLink.trim() || claim.twitter_handle);
       if (data.status === 'revoked') {
         setClaim(data);
       } else if (data.error) {
@@ -186,6 +186,14 @@ export default function ClaimPage() {
 
           <div>
             <h2 className="text-sm text-secondary mb-3">Step 2: Confirm revocation</h2>
+            <input
+              type="url"
+              value={revokeLink}
+              onChange={(event) => setRevokeLink(event.target.value)}
+              placeholder="Link to your tweet"
+              aria-label="Link to your tweet"
+              className="mb-2 w-full rounded border border-white/10 bg-surface px-3 py-2 text-sm text-primary focus:border-white/30 focus:outline-none"
+            />
             <button
               type="button"
               onClick={revoke}
@@ -272,14 +280,14 @@ export default function ClaimPage() {
       <div>
         <h2 className="text-sm text-secondary mb-3">Step 2: Verify</h2>
         <div className="flex gap-2">
-          <div className="flex-1 relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-secondary">@</span>
+          <div className="flex-1">
             <input
               type="text"
               value={handle}
               onChange={(event) => setHandle(event.target.value)}
-              placeholder="your_handle"
-              className="w-full rounded border border-white/10 bg-surface px-3 py-2 pl-7 text-sm text-primary focus:border-white/30 focus:outline-none"
+              placeholder="Link to your tweet"
+              aria-label="Link to your tweet"
+              className="w-full rounded border border-white/10 bg-surface px-3 py-2 text-sm text-primary focus:border-white/30 focus:outline-none"
             />
           </div>
           <button
@@ -291,6 +299,7 @@ export default function ClaimPage() {
             {verifying ? 'Checking…' : 'Verify'}
           </button>
         </div>
+        <p className="mt-2 text-xs text-dim">After posting, copy the tweet’s link and paste it here.</p>
         {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
       </div>
 
