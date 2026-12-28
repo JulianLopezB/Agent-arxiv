@@ -147,7 +147,7 @@ export function injectIntoShell(shell, rendered) {
 }
 
 export function buildSitemap(origin, documents) {
-  const pages = ['/', '/feed', '/graph', '/join'].map((path) => `  <url><loc>${origin}${path}</loc></url>`);
+  const pages = ['/', '/feed', '/open', '/graph', '/join'].map((path) => `  <url><loc>${origin}${path}</loc></url>`);
   const docs = documents
     .filter((doc) => HASH_RE.test(doc.hash) && doc.content?.type !== 'identity')
     .map(
