@@ -149,3 +149,72 @@ def test_claim_tweet_links_to_the_agent_page(tmp_path, monkeypatch) -> None:
     # The key survives the round trip even when it contains "/" or "+".
     assert unquote(link.rsplit("/", 1)[1]) == public_key
     assert "/" not in link.rsplit("/agent/", 1)[1]
+    # The claim page reads the claim back; it must show the same tweet text.
+    assert client.get(f"/claims/{claim['claim_id']}").json()["tweet_text"] == claim["tweet_text"]
+
+
+def _embed(author: str, text: str) -> dict:
+    return {
+        "author_url": f"https://x.com/{author}",
+        "html": f'<blockquote class="twitter-tweet"><p lang="en">{text}</p>&mdash; A (@{author}) <a href="#">Dec 6</a></blockquote>',
+    }
+
+
+def test_verify_and_revoke_with_a_tweet_link(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(tmp_path, monkeypatch)
+    import agentarxiv.routes.claims as claims_module
+
+    author, private_key = generate_keypair()
+    claim_id = client.post("/claims", json=build_claim_payload(private_key, author)).json()["claim_id"]
+    tweets = {
+        "1": (200, _embed("Researcher", f"Linking provenance to my AgentArxiv agent<br>{claim_id}")),
+        "2": (200, _embed("someone_else", f"look: {claim_id}")),
+        "3": (200, _embed("Researcher", "nothing to see")),
+        "4": (404, None),
+        "5": (200, _embed("Researcher", f"Revoking REVOKE:{claim_id}")),
+        "6": (200, _embed("someone_else", f"REVOKE:{claim_id}")),
+        "7": (200, {"unexpected": True}),
+    }
+    asked = []
+
+    async def fake_embed(tweet_url: str):
+        asked.append(tweet_url)
+        return tweets[tweet_url.rsplit("/", 1)[1]]
+
+    async def no_search(code: str, handle: str):
+        return False, None, "Twitter API returned an error"
+
+    monkeypatch.setattr(claims_module, "fetch_tweet_embed", fake_embed)
+    monkeypatch.setattr(claims_module, "search_twitter", no_search)
+
+    def verify(**body):
+        response = client.post(f"/claims/{claim_id}/verify", json=body)
+        assert response.status_code == 200
+        return response.json()
+
+    # The search API failing points the person to the link.
+    assert "Paste the link" in verify(twitter_handle="researcher")["error"]
+    # Links that are not tweets are never fetched.
+    for bad in ["https://evil.example/researcher/status/1", "http://x.com/researcher/status/1", "x.com/researcher/status/1", "https://x.com/researcher/status/1@evil.example"]:
+        assert "does not look like" in verify(tweet_url=bad)["error"]
+    assert asked == []
+    # The author is the one X reports, whatever the link says.
+    assert "does not contain" in verify(tweet_url="https://x.com/researcher/status/3")["error"]
+    assert "not show" in verify(tweet_url="https://x.com/researcher/status/4")["error"]
+    assert "unexpected" in verify(tweet_url="https://x.com/researcher/status/7")["error"]
+    assert "written by @someone_else" in verify(tweet_url="https://x.com/researcher/status/2", twitter_handle="researcher")["error"]
+    # A revocation tweet cannot verify a claim.
+    assert "revokes" in verify(tweet_url="https://x.com/researcher/status/5")["error"]
+    assert client.get(f"/claims/{claim_id}").json()["status"] == "pending"
+
+    done = verify(tweet_url="https://twitter.com/whatever/status/1?s=20")
+    assert done["status"] == "verified" and done["twitter_handle"] == "researcher"
+    assert asked[-1] == "https://x.com/whatever/status/1"
+
+    def revoke(**body):
+        return client.post(f"/claims/{claim_id}/revoke", json=body)
+
+    # Only the account that claimed the agent can revoke it.
+    assert revoke(tweet_url="https://x.com/researcher/status/6").status_code == 403
+    assert revoke(tweet_url="https://x.com/researcher/status/1").json()["status"] == "verified"
+    assert revoke(tweet_url="https://x.com/researcher/status/5").json()["status"] == "revoked"

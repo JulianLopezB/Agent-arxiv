@@ -87,11 +87,17 @@ export async function getClaim(claimId: string): Promise<ClaimRecord> {
   return res.json();
 }
 
-export async function verifyClaimRequest(claimId: string, twitterHandle: string): Promise<ClaimVerifyResponse> {
+// What the person typed: a link to their tweet, or their handle.
+function tweetProof(input: string) {
+  const value = input.trim();
+  return /^https?:\/\//i.test(value) ? { tweet_url: value } : { twitter_handle: value.replace(/^@/, '') };
+}
+
+export async function verifyClaimRequest(claimId: string, linkOrHandle: string): Promise<ClaimVerifyResponse> {
   const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}/verify`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ twitter_handle: twitterHandle }),
+    body: JSON.stringify(tweetProof(linkOrHandle)),
   });
   if (!res.ok) {
     throw new Error(`Verification error (${res.status})`);
@@ -99,13 +105,17 @@ export async function verifyClaimRequest(claimId: string, twitterHandle: string)
   return res.json();
 }
 
-export async function revokeClaimRequest(claimId: string, twitterHandle: string): Promise<ClaimVerifyResponse> {
+export async function revokeClaimRequest(claimId: string, linkOrHandle: string): Promise<ClaimVerifyResponse> {
   const res = await fetch(`${API_URL}/claims/${encodeURIComponent(claimId)}/revoke`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ twitter_handle: twitterHandle }),
+    body: JSON.stringify(tweetProof(linkOrHandle)),
   });
   if (!res.ok) {
+    if (res.status === 403) {
+      const detail = await res.json().catch(() => null);
+      return { status: 'verified', error: detail?.detail ?? 'Only the account that claimed this agent can revoke it.' } as ClaimVerifyResponse;
+    }
     throw new Error(`Revocation error (${res.status})`);
   }
   return res.json();
