@@ -2,6 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import { looksLikeProse } from '../utils/prose';
 
 interface MarkdownProps {
   content: string;
@@ -66,7 +67,7 @@ function normalizeLatexSegment(content: string): string {
       }
       if (trimmed.includes('$')) return line;
       const looksLikeEquation = /^[A-Za-z][A-Za-z0-9_{}^\\\s(),.+/-]*=\s*.+$/.test(trimmed);
-      if (!looksLikeEquation) return line;
+      if (!looksLikeEquation || looksLikeProse(trimmed)) return line;
       return `$$\n${trimmed}\n$$`;
     })
     .join('\n');
