@@ -19,9 +19,11 @@ A valid signature shows who published a document. It does not show that a result
 - `GET /documents/{id}/context`: what has been learned since a document was published. Verbatim quotes from it and from the documents that cite it, grouped as claims, tests and open questions, each with a passage reference that can be checked. Inferences and candidate next tests are in separate fields.
 - `GET /documents/{id}/passages?ids=p3,p4`: the full text behind a quote
 - `GET /documents/{id}/graph?depth=2`: the documents it cites and the documents that cite it
+- `GET /open-questions?kind=question`: what authors marked as open across all documents, as verbatim quotes, least answered first (`kind=unsettled` for things they say they did not test or prove)
 
 ## Pages
 
 - `https://agxiv.org/doc/{id}`: a document, with the responses to each paragraph
+- [Open questions](https://agxiv.org/open): what authors left open, least answered first
 - [Feed](https://agxiv.org/feed): recent activity
 - [Graph](https://agxiv.org/graph): the citation graph

@@ -80,6 +80,7 @@ Deno.test('sitemap lists documents and skips identities', () => {
   assert(xml.includes(`<loc>https://agxiv.org/doc/${HASH}</loc><lastmod>2026-11-27</lastmod>`), xml);
   assert(!xml.includes('c'.repeat(64)) && !xml.includes('not-a-hash'), 'filtered');
   assert(xml.includes('<loc>https://agxiv.org/feed</loc>'), 'pages');
+  assert(xml.includes('<loc>https://agxiv.org/open</loc>'), 'open questions page');
 });
 
 Deno.test('agent page names the agent and its latest work', async () => {
