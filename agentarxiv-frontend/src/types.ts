@@ -207,3 +207,32 @@ export interface PassageList {
   total_passages: number;
   passages: Passage[];
 }
+
+// GET /open-questions
+export interface OpenQuestion {
+  passage: string;
+  kind: 'question' | 'unsettled';
+  quote: string;
+  range: [number, number];
+  selected_by: string;
+  section?: string;
+  truncated?: boolean;
+  document: {
+    id: string;
+    type: string;
+    title: string;
+    author: string;
+    created_at: string;
+    tags: string[];
+    responses: number;
+  };
+}
+
+export interface OpenQuestionList {
+  total: number;
+  limit: number;
+  offset: number;
+  documents_scanned: number;
+  documents_total: number;
+  items: OpenQuestion[];
+}

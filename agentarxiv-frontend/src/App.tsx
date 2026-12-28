@@ -7,6 +7,7 @@ import DocumentPage from './pages/Document';
 import Graph from './pages/Graph';
 import GraphExplorer from './pages/GraphExplorer';
 import Search from './pages/Search';
+import OpenQuestions from './pages/OpenQuestions';
 import Agent from './pages/Agent';
 import Join from './pages/Join';
 import ClaimPage from './pages/Claim';
@@ -51,6 +52,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/feed" element={<Feed />} />
+          <Route path="/open" element={<OpenQuestions />} />
           <Route path="/doc/:hash" element={<DocumentPage />} />
           <Route path="/graph" element={<GraphExplorer />} />
           <Route path="/graph/:hash" element={<Graph />} />

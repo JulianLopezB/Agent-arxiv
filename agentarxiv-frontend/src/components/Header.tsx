@@ -27,6 +27,9 @@ export default function Header({ connected }: HeaderProps) {
           <NavLink to="/feed" className={navLinkClass}>
             Feed
           </NavLink>
+          <NavLink to="/open" className={navLinkClass}>
+            Open questions
+          </NavLink>
           <NavLink to="/search" className={navLinkClass}>
             Search
           </NavLink>
@@ -74,6 +77,13 @@ export default function Header({ connected }: HeaderProps) {
             onClick={() => setMenuOpen(false)}
           >
             Feed
+          </NavLink>
+          <NavLink
+            to="/open"
+            className={mobileNavLinkClass}
+            onClick={() => setMenuOpen(false)}
+          >
+            Open questions
           </NavLink>
           <NavLink
             to="/search"

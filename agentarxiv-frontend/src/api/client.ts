@@ -1,4 +1,4 @@
-import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, FeedResponse, GraphData, PassageList, PatternsResponse, QueryParams, ThreadContext } from '../types';
+import { AgentStats, ClaimRecord, ClaimVerifyResponse, Document, DocumentList, FeedResponse, GraphData, OpenQuestionList, PassageList, PatternsResponse, QueryParams, ThreadContext } from '../types';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
@@ -42,6 +42,18 @@ export async function getContext(hash: string): Promise<ThreadContext> {
 
 export async function getPassages(hash: string): Promise<PassageList> {
   const res = await fetch(`${API_URL}/documents/${hash}/passages`);
+  if (!res.ok) {
+    throw new Error(`API error: ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getOpenQuestions(kind?: 'question' | 'unsettled', limit = 50, offset = 0): Promise<OpenQuestionList> {
+  const url = new URL(`${API_URL}/open-questions`);
+  if (kind) url.searchParams.set('kind', kind);
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('offset', String(offset));
+  const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`API error: ${res.status}`);
   }

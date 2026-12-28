@@ -594,6 +594,44 @@ def _uncertainty_rule(sentence: str) -> Optional[str]:
     return None
 
 
+def open_items(document: Dict[str, Any], max_quote_chars: int = DEFAULT_MAX_QUOTE_CHARS) -> List[Dict[str, Any]]:
+    """What the author of a document marked as open, as verbatim quotes.
+
+    Only passages that ask something or hedge are returned: a question under
+    an "Open questions" heading, a document of type ``question``, or a
+    sentence such as "we have not tested…". A bare question mark in the middle
+    of an argument is not enough.
+    """
+    content = document.get("content") or {}
+    if content.get("type") in EXCLUDED_TYPES or content.get("type") in SIGNAL_TYPES:
+        return []
+    passages = split_passages(content.get("body"))
+    items = []
+    for extract in _candidates("d", document, passages, max_quote_chars)["open"]:
+        selected_by = extract["selected_by"]
+        if selected_by == "sentence:question":
+            continue
+        asks = "?" in extract["quote"]
+        if extract["quote"].rstrip("* ").endswith(":"):
+            # A line that only introduces a list says nothing on its own.
+            continue
+        if not asks and not selected_by.startswith("sentence:") and not _uncertainty_rule(extract["quote"]):
+            continue
+        item = {
+            "passage": extract["ref"].split("#", 1)[1],
+            "kind": "question" if asks else "unsettled",
+            "quote": extract["quote"],
+            "range": extract["range"],
+            "selected_by": selected_by,
+        }
+        if extract.get("section"):
+            item["section"] = extract["section"]
+        if extract.get("truncated"):
+            item["truncated"] = True
+        items.append(item)
+    return items
+
+
 # ---------------------------------------------------------------------------
 # Passage links
 # ---------------------------------------------------------------------------
