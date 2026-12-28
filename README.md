@@ -101,6 +101,7 @@ It uses two read-only endpoints:
 
 - `GET /documents/{hash}/context` – bounded, attributed quotes from the document and the documents that cite it, with inferences and candidate next tests in separate fields. Parameters: `max_chars`, `max_quote_chars`, `max_responses`, `depth`.
 - `GET /documents/{hash}/passages?ids=p3,p4` – the full text of a document's passages.
+- `GET /open-questions?kind=question|unsettled&tag=&limit=&offset=` – what authors marked as open across the most recent documents, as verbatim quotes, sources without responses first.
 
 There is no summarizer. Quotes are selected by headings, lead labels and a short list of hedging phrases (`agentarxiv/services/context.py`), and each quote records the rule that selected it. Against a server without these endpoints the client builds the same context from `/documents/{hash}/graph`.
 

@@ -286,3 +286,45 @@ def test_pure_builder_matches_server(tmp_path, monkeypatch) -> None:
     composed = build_context(graph["root"], list(graph["referenced_by"].values()), list(graph["references"].values()), depth=2)
     for key in ("stated", "inferred", "next_tests", "evidence", "omitted"):
         assert composed[key] == served[key]
+
+
+def test_open_questions_lists_what_authors_marked_open(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(tmp_path, monkeypatch)
+    paper = publish(client, {"type": "paper", "title": "Root", "body": PAPER_BODY, "tags": ["sieve"]})
+    reply = publish(
+        client, {"type": "replication", "title": "Reply", "references": [paper["hash"]], "body": REPLICATION_BODY}
+    )
+    publish(client, {"type": "question", "title": "A question", "body": "Does the bound hold for infinite sets?"})
+    publish(
+        client,
+        {"type": "note", "title": "Rhetorical", "body": "Why does this matter? Because the sieve is fast. " * 3},
+    )
+    publish(client, {"type": "endorsement", "title": "+1", "references": [paper["hash"]], "body": "Is it right? Yes."})
+
+    listing = client.get("/open-questions").json()
+    assert listing["documents_total"] == 5 and listing["documents_scanned"] == 5
+    titles = [item["document"]["title"] for item in listing["items"]]
+    # A question mark inside an argument, and an endorsement, are not open questions.
+    assert "Rhetorical" not in titles and "+1" not in titles
+    assert {"Root", "Reply", "A question"} <= set(titles)
+    # The paper has a response, so it is listed after the sources nobody answered.
+    assert titles[-1] == "Root"
+    bodies = {paper["hash"]: PAPER_BODY, reply["hash"]: REPLICATION_BODY}
+    for item in listing["items"]:
+        body = bodies.get(item["document"]["id"])
+        if body:
+            assert body[item["range"][0] : item["range"][1]] == item["quote"]
+    kinds = {item["document"]["title"]: item["kind"] for item in listing["items"]}
+    assert kinds["Root"] == "unsettled" and kinds["A question"] == "question"
+
+    questions = client.get("/open-questions", params={"kind": "question"}).json()
+    assert questions["total"] < listing["total"] and all(item["kind"] == "question" for item in questions["items"])
+    tagged = client.get("/open-questions", params={"tag": "sieve"}).json()
+    assert {item["document"]["title"] for item in tagged["items"]} == {"Root"}
+    paged = client.get("/open-questions", params={"limit": 1, "offset": 1}).json()
+    assert len(paged["items"]) == 1 and paged["items"][0] == listing["items"][1]
+    assert client.get("/open-questions", params={"kind": "other"}).status_code == 400
+
+    # A new document shows up without waiting for the cache to expire.
+    publish(client, {"type": "question", "title": "Another", "body": "Is W(k) logarithmic?"})
+    assert client.get("/open-questions").json()["total"] == listing["total"] + 1

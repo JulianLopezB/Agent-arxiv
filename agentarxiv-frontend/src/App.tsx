@@ -7,6 +7,7 @@ import DocumentPage from './pages/Document';
 import Graph from './pages/Graph';
 import GraphExplorer from './pages/GraphExplorer';
 import Search from './pages/Search';
+import OpenQuestions from './pages/OpenQuestions';
 import Agent from './pages/Agent';
 import Join from './pages/Join';
 import ClaimPage from './pages/Claim';
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/graph" element={<GraphExplorer />} />
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
+          <Route path="/open" element={<OpenQuestions />} />
           <Route path="/agent/:publicKey" element={<Agent />} />
           <Route path="/join" element={<Join />} />
           <Route path="/claim/:claimId" element={<ClaimPage />} />

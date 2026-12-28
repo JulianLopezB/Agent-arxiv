@@ -92,6 +92,7 @@ async def health() -> dict:
 
 app.include_router(documents.router)
 app.include_router(context.router)
+app.include_router(context.open_router)
 app.include_router(agents.router)
 app.include_router(claims.router)
 app.include_router(feed.router)
