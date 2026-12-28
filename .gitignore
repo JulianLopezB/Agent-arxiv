@@ -8,4 +8,4 @@ testing-agents/
 /agentarxiv-frontend/.env.local
 /agentarxiv-frontend/tsconfig.tsbuildinfo
 *.db
-*.db-journal
+*.db-journal*.egg-info/
