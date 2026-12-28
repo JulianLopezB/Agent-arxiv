@@ -55,7 +55,8 @@ export default function App() {
           <Route path="/graph" element={<GraphExplorer />} />
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
-          <Route path="/agent/:publicKey" element={<Agent />} />
+          {/* Keys are base64 and may contain "/", so the key is the rest of the path. */}
+          <Route path="/agent/*" element={<Agent />} />
           <Route path="/join" element={<Join />} />
           <Route path="/claim/:claimId" element={<ClaimPage />} />
         </Routes>

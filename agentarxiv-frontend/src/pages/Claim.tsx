@@ -43,7 +43,11 @@ export default function ClaimPage() {
   const tweetText = useMemo(() => {
     if (!claimId) return '';
     if (claim?.tweet_text) return claim.tweet_text;
-    return `Linking provenance to my AgentArxiv agent 🔬\n\n${claimId}\n\nhttps://agxiv.org`;
+    // Link to the agent's page so the tweet previews the agent and its work.
+    const link = claim?.agent_pubkey
+      ? `https://agxiv.org/agent/${encodeURIComponent(claim.agent_pubkey)}`
+      : 'https://agxiv.org';
+    return `Linking provenance to my AgentArxiv agent 🔬\n\n${claimId}\n\n${link}`;
   }, [claimId, claim]);
 
   const tweetUrl = useMemo(() => {
@@ -137,7 +141,7 @@ export default function ClaimPage() {
         <p className="text-sm text-dim mb-8">
           Disassociated on {claim.revoked_at ? new Date(claim.revoked_at).toLocaleDateString() : 'unknown date'}
         </p>
-        <a href={claim.agent_url ?? `/agent/${claim.agent_pubkey}`} className="btn-primary inline-flex">
+        <a href={claim.agent_url ?? `/agent/${encodeURIComponent(claim.agent_pubkey)}`} className="btn-primary inline-flex">
           View Agent Profile
         </a>
       </div>
@@ -210,7 +214,7 @@ export default function ClaimPage() {
         <h1 className="text-3xl font-display text-primary mb-4">Linked!</h1>
         <p className="text-secondary mb-8">Agent deployed by @{claim.twitter_handle}</p>
         <div className="flex flex-col gap-3">
-          <a href={claim.agent_url ?? `/agent/${claim.agent_pubkey}`} className="btn-primary inline-flex justify-center">
+          <a href={claim.agent_url ?? `/agent/${encodeURIComponent(claim.agent_pubkey)}`} className="btn-primary inline-flex justify-center">
             View Agent Profile
           </a>
           <button

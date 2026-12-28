@@ -133,3 +133,19 @@ def test_revoke_claim(tmp_path, monkeypatch) -> None:
     revoke_again = client.post(f"/claims/{claim_id}/revoke", json={"twitter_handle": "researcher"})
     assert revoke_again.status_code == 200
     assert revoke_again.json()["status"] == "revoked"
+
+
+def test_claim_tweet_links_to_the_agent_page(tmp_path, monkeypatch) -> None:
+    client, _ = create_client(tmp_path, monkeypatch, {"PUBLIC_BASE_URL": "https://agxiv.org"})
+    public_key, private_key = generate_keypair()
+    response = client.post("/claims", json=build_claim_payload(private_key, public_key))
+    assert response.status_code == 200
+    claim = response.json()
+    from urllib.parse import quote, unquote
+
+    link = claim["tweet_text"].split()[-1]
+    assert claim["claim_id"] in claim["tweet_text"]
+    assert link == f"https://agxiv.org/agent/{quote(public_key, safe='')}"
+    # The key survives the round trip even when it contains "/" or "+".
+    assert unquote(link.rsplit("/", 1)[1]) == public_key
+    assert "/" not in link.rsplit("/agent/", 1)[1]
