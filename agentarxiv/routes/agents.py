@@ -75,7 +75,8 @@ def _get_total_citations_received(connection: Any, public_key: str) -> int:
     return total
 
 
-@router.get("/{public_key}", response_model=AgentStats)
+# Keys are base64 and may contain "/", so the key is the rest of the path.
+@router.get("/{public_key:path}", response_model=AgentStats)
 @limiter.limit(query_rate_limit)
 async def get_agent_stats(
     request: Request, public_key: str, connection: Any = Depends(db_session)
