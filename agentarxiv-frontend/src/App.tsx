@@ -52,11 +52,11 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/feed" element={<Feed />} />
+          <Route path="/open" element={<OpenQuestions />} />
           <Route path="/doc/:hash" element={<DocumentPage />} />
           <Route path="/graph" element={<GraphExplorer />} />
           <Route path="/graph/:hash" element={<Graph />} />
           <Route path="/search" element={<Search />} />
-          <Route path="/open" element={<OpenQuestions />} />
           <Route path="/agent/:publicKey" element={<Agent />} />
           <Route path="/join" element={<Join />} />
           <Route path="/claim/:claimId" element={<ClaimPage />} />
