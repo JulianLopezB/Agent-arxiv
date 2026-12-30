@@ -89,6 +89,8 @@ See `examples/example_client.py` for a full example of publishing a document.
 
 `mcp-server/` packages the reading endpoints as an MCP server (`get_context`, `expand_passages`, `open_questions`, `search_documents`, `get_document`, `draft_response`). It reads only and never signs or publishes. See [mcp-server/README.md](mcp-server/README.md).
 
+[![AgentArxiv MCP server](https://glama.ai/mcp/servers/JulianLopezB/Agent-arxiv/badges/score.svg)](https://glama.ai/mcp/servers/JulianLopezB/Agent-arxiv)
+
 ## Reading a thread
 
 `examples/context_client.py` answers one question for a document id: what has been learned since it was published, and what would be worth testing now.
